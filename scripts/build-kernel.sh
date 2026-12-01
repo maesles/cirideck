@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Build the ciri-full (mainline) kernel for the Lenovo Duet 11 (ciri / MT8188).
+# Source: https://github.com/mkopec/linux (branch ciri-full), v7.3-rc4 + patches.
+#
+# Outputs:
+#   linux/arch/arm64/boot/Image
+#   linux/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku*.dtb
+
+KERNEL_DIR="${KERNEL_DIR:-$PWD/linux}"
+CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
+JOBS="${JOBS:-$(nproc)}"
+
+# Sanity: need a toolchain
+if ! command -v "${CROSS_COMPILE}gcc" >/dev/null 2>&1; then
+  echo "error: ${CROSS_COMPILE}gcc not found — install gcc-aarch64-linux-gnu" >&2
+  exit 1
+fi
+
+# Pin GCC 14: this tree (v7.3-rc4 + Kopeć's patches) builds cleanly with
+# gcc-aarch64-linux-gnu 14.2.x (Debian). GCC 15/16 are known to break MediaTek
+# builds (see openwrt/openwrt#19469) and were observed to mis-handle the MT8188
+# clock/power-domain init at runtime. If ${CROSS_COMPILE}gcc is 15+, warn loudly.
+GCC_MAJOR="$(${CROSS_COMPILE}gcc -dumpversion | cut -d. -f1)"
+if [ "${GCC_MAJOR:-0}" -ge 15 ]; then
+  echo "warning: ${CROSS_COMPILE}gcc is GCC ${GCC_MAJOR}; GCC 14.2.x is recommended for this tree" >&2
+fi
+
+if [ ! -d "$KERNEL_DIR/.git" ]; then
+  echo ">> cloning ciri-full kernel ..."
+  git clone -b ciri-full https://github.com/mkopec/linux.git "$KERNEL_DIR"
+fi
+
+cd "$KERNEL_DIR"
+export ARCH=arm64
+export CROSS_COMPILE
+
+echo ">> configuring ..."
+make defconfig
+./scripts/config \
+  -e CONFIG_DRM_PANFROST \
+  -e CONFIG_DRM_PANEL_HIMAX_HX83102 \
+  -e CONFIG_I2C_HID_OF \
+  -e CONFIG_SND_SOC_MT8188_MT6359 \
+  -e CONFIG_SND_SOC_SOF_MT8186 \
+  -e CONFIG_VIDEO_MEDIATEK_VCODEC \
+  -e CONFIG_VIDEO_MEDIATEK_MDP3 \
+  -e CONFIG_RFKILL \
+  -e CONFIG_CFG80211 \
+  -e CONFIG_MAC80211 \
+  -e CONFIG_MT76_CORE \
+  -e CONFIG_MT76_CONNAC_LIB \
+  -e CONFIG_MT792x_LIB \
+  -e CONFIG_MT7921_COMMON \
+  -e CONFIG_MT7921E \
+  -e CONFIG_PCIE_MEDIATEK_GEN3 \
+  -e CONFIG_PHY_MTK_PCIE \
+  -e CONFIG_POWER_SEQUENCING_PCIE_M2 \
+  -e CONFIG_PCI_PWRCTRL_PWRSEQ \
+  -e CONFIG_FRAMEBUFFER_CONSOLE_ROTATION \
+  -e CONFIG_GOOGLE_COREBOOT_TABLE \
+  -e CONFIG_GOOGLE_VPD \
+  -e CONFIG_MTK_MMSYS \
+  -e CONFIG_MTK_CMDQ \
+  -e CONFIG_MTK_CMDQ_MBOX \
+  -e CONFIG_DRM \
+  -e CONFIG_DRM_MEDIATEK \
+  -e CONFIG_DRM_MEDIATEK_DP \
+  -e CONFIG_PHY_MTK_MIPI_DSI \
+  -e CONFIG_PHY_MTK_DP \
+  -e CONFIG_BACKLIGHT_CLASS_DEVICE \
+  -e CONFIG_LCD_CLASS_DEVICE \
+  -e CONFIG_BACKLIGHT_PWM \
+  -e CONFIG_PWM_MTK_DISP \
+  -m CONFIG_HID_HIMAX
+make olddefconfig
+
+echo ">> building (${JOBS} jobs) ..."
+make -j"$JOBS"
+
+echo
+echo "done."
+echo "  Kernel: $PWD/arch/arm64/boot/Image"
+echo "  DTBs:   $PWD/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku*.dtb"

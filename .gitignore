@@ -1,0 +1,7 @@
+rootfs/
+backups/
+cache/
+
+*.img
+*.fit
+*.kpart

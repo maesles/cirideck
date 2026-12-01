@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# gsctool from the vendored build; needs root for usbfs.
+exec sudo env LD_LIBRARY_PATH="$(dirname "$0")/../tools/lib64" "$(dirname "$0")/../tools/bin/gsctool" "$@"

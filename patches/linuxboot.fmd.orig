@@ -1,0 +1,26 @@
+# Firmware Layout Description for the Ciri (Duet 11) LinuxBoot build.
+#
+# This is the non-ChromeOS layout: no verified-boot slots, no GBB, no
+# RW_A/RW_B partitions. We keep the regions Linux actually needs:
+#
+#   * BOOTBLOCK  - coreboot bootblock (128K, fixed at offset 0).
+#   * FMAP       - the flash map itself (4K, at 0x20000, right after bootblock).
+#   * RO_VPD     - factory calibration (speaker amps + accelerometer/gyro),
+#                  preserved 1:1 from the stock firmware (32 KiB, as on stock).
+#   * RW_VPD     - mutable VPD area (16 KiB, as on stock).
+#   * RW_MRC_CACHE - DRAM training data cache (64 KiB).
+#   * COREBOOT   - the CBFS holding romstage/ramstage + the LinuxBoot payload.
+#
+# With CONFIG_VPD=y, coreboot copies RO_VPD/RW_VPD into a CBMEM entry that the
+# system kernel exposes under /sys/firmware/vpd/. No ChromeOS/vboot required.
+
+FLASH 8M {
+	BIOS@0x0 8M {
+		BOOTBLOCK 128K
+		FMAP 4K
+		RO_VPD(PRESERVE) 32K
+		RW_VPD(PRESERVE) 16K
+		RW_MRC_CACHE(PRESERVE) 64K
+		COREBOOT(CBFS)
+	}
+}

@@ -1,0 +1,22 @@
+#!/bin/sh
+# writerdeck — the kiosk app launcher, exec'd by cage.
+#
+# Boots into WordGrinder (a console word processor) in a fullscreen terminal by
+# default. To boot into Obsidian instead, set WRITERDECK_MODE=obsidian in
+# /etc/default/writerdeck and install the ARM64 AppImage to
+# /usr/local/bin/Obsidian.AppImage.
+
+[ -f /etc/default/writerdeck ] && . /etc/default/writerdeck
+
+# cage 0.2.0 doesn't apply the panel orientation (unlike sway), so rotate the
+# panel to landscape and set the scale explicitly via wlr-randr.
+wlr-randr --output DSI-1 --transform 90 --scale "${WRITERDECK_SCALE:-2}" 2>/dev/null
+
+case "${WRITERDECK_MODE:-wordgrinder}" in
+  obsidian)
+    exec /usr/local/bin/Obsidian.AppImage --appimage-extract-and-run --no-sandbox
+    ;;
+  wordgrinder|*)
+    exec foot /usr/local/bin/writerdeck-shell
+    ;;
+esac

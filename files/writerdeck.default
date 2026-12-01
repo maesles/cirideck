@@ -1,0 +1,3 @@
+# writerdeck defaults — edit to taste.
+WRITERDECK_MODE=wordgrinder     # wordgrinder | obsidian
+WRITERDECK_SCALE=2              # panel scale: 1, 1.5, or 2

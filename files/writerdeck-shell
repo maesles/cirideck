@@ -1,0 +1,6 @@
+#!/bin/sh
+# writerdeck terminal session: start the word processor, then drop to a shell
+# when it exits (Ctrl+Q in WordGrinder). That shell is your software-only
+# escape hatch — run nmcli, ip addr, whatever you need.
+wordgrinder
+exec /bin/bash

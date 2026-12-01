@@ -1,0 +1,161 @@
+diff --git a/payloads/external/LinuxBoot/arm64/defconfig b/payloads/external/LinuxBoot/arm64/defconfig
+index ffb670242e..9637d7e49f 100644
+--- a/payloads/external/LinuxBoot/arm64/defconfig
++++ b/payloads/external/LinuxBoot/arm64/defconfig
+@@ -21,7 +21,6 @@ CONFIG_NAMESPACES=y
+ CONFIG_USER_NS=y
+ CONFIG_BLK_DEV_INITRD=y
+ CONFIG_CC_OPTIMIZE_FOR_SIZE=y
+-CONFIG_KALLSYMS_ALL=y
+ CONFIG_EMBEDDED=y
+ # CONFIG_COMPAT_BRK is not set
+ CONFIG_JUMP_LABEL=y
+@@ -35,39 +34,7 @@ CONFIG_CFQ_GROUP_IOSCHED=y
+ # CONFIG_MQ_IOSCHED_DEADLINE is not set
+ # CONFIG_MQ_IOSCHED_KYBER is not set
+ CONFIG_ARCH_ACTIONS=y
+-CONFIG_ARCH_SUNXI=y
+-CONFIG_ARCH_ALPINE=y
+-CONFIG_ARCH_BCM2835=y
+-CONFIG_ARCH_BCM_IPROC=y
+-CONFIG_ARCH_BERLIN=y
+-CONFIG_ARCH_BRCMSTB=y
+-CONFIG_ARCH_EXYNOS=y
+-CONFIG_ARCH_LAYERSCAPE=y
+-CONFIG_ARCH_LG1K=y
+-CONFIG_ARCH_HISI=y
+ CONFIG_ARCH_MEDIATEK=y
+-CONFIG_ARCH_MESON=y
+-CONFIG_ARCH_MVEBU=y
+-CONFIG_ARCH_QCOM=y
+-CONFIG_ARCH_REALTEK=y
+-CONFIG_ARCH_ROCKCHIP=y
+-CONFIG_ARCH_SEATTLE=y
+-CONFIG_ARCH_SYNQUACER=y
+-CONFIG_ARCH_RENESAS=y
+-CONFIG_ARCH_R8A7795=y
+-CONFIG_ARCH_R8A7796=y
+-CONFIG_ARCH_R8A77970=y
+-CONFIG_ARCH_R8A77995=y
+-CONFIG_ARCH_STRATIX10=y
+-CONFIG_ARCH_TEGRA=y
+-CONFIG_ARCH_SPRD=y
+-CONFIG_ARCH_THUNDER=y
+-CONFIG_ARCH_THUNDER2=y
+-CONFIG_ARCH_UNIPHIER=y
+-CONFIG_ARCH_VEXPRESS=y
+-CONFIG_ARCH_XGENE=y
+-CONFIG_ARCH_ZX=y
+-CONFIG_ARCH_ZYNQMP=y
+ CONFIG_PCI=y
+ CONFIG_PCI_REALLOC_ENABLE_AUTO=y
+ CONFIG_PCI_IOV=y
+@@ -151,10 +118,6 @@ CONFIG_NETDEVICES=y
+ # CONFIG_NET_CADENCE is not set
+ # CONFIG_NET_VENDOR_BROADCOM is not set
+ # CONFIG_NET_VENDOR_BROCADE is not set
+-CONFIG_THUNDER_NIC_PF=y
+-CONFIG_THUNDER_NIC_VF=y
+-CONFIG_LIQUIDIO=y
+-CONFIG_LIQUIDIO_VF=y
+ # CONFIG_NET_VENDOR_CHELSIO is not set
+ # CONFIG_NET_VENDOR_CISCO is not set
+ # CONFIG_NET_VENDOR_DEC is not set
+@@ -194,10 +157,6 @@ CONFIG_LIQUIDIO_VF=y
+ # CONFIG_NET_VENDOR_VIA is not set
+ # CONFIG_NET_VENDOR_WIZNET is not set
+ # CONFIG_NET_VENDOR_SYNOPSYS is not set
+-CONFIG_MDIO_OCTEON=y
+-CONFIG_AQUANTIA_PHY=y
+-CONFIG_MARVELL_PHY=y
+-CONFIG_VITESSE_PHY=y
+ # CONFIG_USB_NET_DRIVERS is not set
+ # CONFIG_WLAN is not set
+ CONFIG_INPUT_POLLDEV=y
+@@ -320,24 +279,17 @@ CONFIG_GOOGLE_COREBOOT_TABLE_OF=y
+ CONFIG_GOOGLE_MEMCONSOLE_COREBOOT=y
+ CONFIG_GOOGLE_VPD=y
+ CONFIG_EXT3_FS=y
+-CONFIG_XFS_FS=y
+-CONFIG_BTRFS_FS=y
+-CONFIG_F2FS_FS=y
+ CONFIG_FS_DAX=y
+ CONFIG_EXPORTFS_BLOCK_OPS=y
+ CONFIG_FANOTIFY=y
+ CONFIG_FANOTIFY_ACCESS_PERMISSIONS=y
+-CONFIG_ISO9660_FS=y
+-CONFIG_MSDOS_FS=y
+ CONFIG_VFAT_FS=y
+ CONFIG_FAT_DEFAULT_UTF8=y
+-CONFIG_NTFS_FS=y
+ CONFIG_TMPFS=y
+ # CONFIG_MISC_FILESYSTEMS is not set
+ # CONFIG_NETWORK_FILESYSTEMS is not set
+ CONFIG_PRINTK_TIME=y
+ CONFIG_MESSAGE_LOGLEVEL_DEFAULT=5
+-CONFIG_DEBUG_INFO=y
+ CONFIG_DEBUG_FS=y
+ CONFIG_MAGIC_SYSRQ=y
+ # CONFIG_SCHED_DEBUG is not set
+@@ -380,3 +332,10 @@ CONFIG_CRYPTO_AES_ARM64_BS=y
+ CONFIG_CRC_T10DIF=y
+ CONFIG_CRC_ITU_T=y
+ CONFIG_CRC7=y
++CONFIG_MMC_MTK=y
++# MT6359 PMIC + regulators on mt8188 (needed to power eMMC vmmc/vemc)
++CONFIG_MTK_PMIC_WRAP=y
++CONFIG_MFD_MT6397=y
++CONFIG_REGULATOR_MT6359=y
++CONFIG_I2C_MT65XX=y
++CONFIG_MTK_SCPSYS=y
+diff --git a/payloads/external/LinuxBoot/mkits.sh b/payloads/external/LinuxBoot/mkits.sh
+index f87c9dc02c..de60c313bc 100755
+--- a/payloads/external/LinuxBoot/mkits.sh
++++ b/payloads/external/LinuxBoot/mkits.sh
+@@ -66,6 +66,10 @@ for dtb in "$@"; do
+ 			type = "flat_dt";
+ 			arch = "$arch";
+ 			compression = "none";
++			/* coreboot's FIT loader requires the FDT to be 8-byte aligned.
++			 * mkimage defaults to 4-byte alignment, which only happens to
++			 * land 8-byte aligned for some image-size combinations. */
++			alignment = <8>;
+ 			hash-1 {
+ 				algo = "crc32";
+ 			};
+diff --git a/src/lib/fit_payload.c b/src/lib/fit_payload.c
+index ba1b4f23c1..9f17de706b 100644
+--- a/src/lib/fit_payload.c
++++ b/src/lib/fit_payload.c
+@@ -97,6 +97,18 @@ static struct device_tree *unpack_fdt(struct fit_image_node *image_node)
+ 		r.offset = (uintptr_t)data;
+ 		if (!data || extract(&r, image_node))
+ 			return NULL;
++	} else {
++		/*
++		 * fdt_unflatten() requires the blob to be 8-byte aligned. An
++		 * uncompressed FDT is used in place at whatever offset it lands
++		 * in the FIT, but mkimage only aligns inline image data to
++		 * 4 bytes. Copy it into a freshly malloc'd buffer (which is
++		 * suitably aligned) instead of relying on the FIT layout.
++		 */
++		data = malloc(image_node->size);
++		if (!data)
++			return NULL;
++		memcpy(data, image_node->data, image_node->size);
+ 	}
+ 
+ 	return fdt_unflatten(data);
+diff --git a/src/mainboard/google/geralt/chromeos.c b/src/mainboard/google/geralt/chromeos.c
+index e6b3ea4323..035c55c98c 100644
+--- a/src/mainboard/google/geralt/chromeos.c
++++ b/src/mainboard/google/geralt/chromeos.c
+@@ -32,7 +32,7 @@ void setup_chromeos_gpios(void)
+ 	gpio_output(GPIO_RST_SPKR_L, 0);
+ 	gpio_output(GPIO_XHCI_INIT_DONE, 0);
+ 	gpio_output(GPIO_BEEP_ON_OD, 0);
+-	gpio_output(GPIO_MT7921_PMU_EN_1V8, 0);
++	gpio_output(GPIO_MT7921_PMU_EN_1V8, 1);
+ }
+ 
+ void fill_lb_gpios(struct lb_gpios *gpios)

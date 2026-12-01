@@ -1,0 +1,40 @@
+#!/bin/sh
+# Regenerate the u-root (LinuxBoot) /boot/grub/grub.cfg after a kernel
+# install/remove.
+#
+# Install on the DEVICE as both:
+#   /etc/kernel/postinst.d/zz-u-root-grub
+#   /etc/kernel/postrm.d/zz-u-root-grub
+# (make executable). Debian's kernel packages run /etc/kernel/postinst.d/*
+# with the kernel version as $1; "zz-" sorts it after initramfs-tools so the
+# initrd is already built when we write grub.cfg.
+#
+# The .deb installs the kernel to /boot/vmlinuz-$KVER and dtbs to
+# /usr/lib/linux-image-$KVER/<subdir>/. u-root's boot command mounts the
+# eMMC and reads these paths relative to the mounted root.
+set -e
+
+KVER="${1:-}"
+[ -n "$KVER" ] || exit 0
+
+SKU="$(tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null | grep -o 'sku[0-9]' | head -1)"
+[ -n "$SKU" ] || SKU="sku0"
+
+# Debian layout first, custom layout as a fallback.
+DTB="/usr/lib/linux-image-$KVER/mediatek/mt8188-geralt-ciri-$SKU.dtb"
+if [ ! -f "$DTB" ]; then
+  DTB="/boot/dtb-$KVER/mt8188-geralt-ciri-$SKU.dtb"
+fi
+
+mkdir -p /boot/grub
+cat > /boot/grub/grub.cfg <<EOF
+set default=0
+set timeout=0
+menuentry "Debian" {
+    linux /boot/vmlinuz-$KVER root=LABEL=rootpart rootwait rw console=tty1 console=ttyS0,115200 earlycon net.ifnames=0 ipv6.disable=1 noresume fsck.fix=yes fsck.repair=yes fbcon=rotate:3
+    initrd /boot/initrd.img-$KVER
+    devicetree $DTB
+}
+EOF
+
+echo "u-root grub.cfg regenerated for kernel $KVER"
