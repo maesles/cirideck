@@ -1,0 +1,30 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Origin: writerdeck
+Label: writerdeck
+Suite: trixie
+Codename: trixie
+Date: Sun, 13 Dec 2026 21:50:47 UTC
+Architectures: arm64
+Components: main
+Description: writerdeck packages for the Lenovo Duet 11 (ciri)
+MD5Sum:
+ af079d63fae02538b4fad3cc35e4738d 4791 main/binary-arm64/Packages
+ 0bfe0ce045684ea93c0f2b85d51e93f3 2157 main/binary-arm64/Packages.gz
+ 4548ea5cdf1b038a1e0f57eb39ef155b 152 main/binary-arm64/Release
+SHA1:
+ af3c2b83339fb551eec2a4226ef844b233fdef14 4791 main/binary-arm64/Packages
+ bdd0b2861713277a10354a7c3c03cbf2643443fa 2157 main/binary-arm64/Packages.gz
+ 77ea521c3ec14dbf01cd4dfc9e55ffe8f01077e5 152 main/binary-arm64/Release
+SHA256:
+ 84da7b7bd57d8bc29139476f4a833a4a4b784b5d5f55be4743fb61110949defb 4791 main/binary-arm64/Packages
+ 48711a3ff57a1b80558417d14015849699d2e9e9a8c2572e04c7e8476368d9ce 2157 main/binary-arm64/Packages.gz
+ 51578f66e577ee783325662d988b59adbd8393e7a2ad709b7db6014e3023f017 152 main/binary-arm64/Release
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQSxrgnRECcPHN7In2KJZND+IAtS0AUCax8TNwAKCRCJZND+IAtS
+0EBUAP9jwyak6wptFZMBy3t/gghRomELDIjzNm44XVO5l4r45wEA6HkbTQ2QjVzT
+7pMdImxcJ9GlbIcgdK6owHoD3X/LeQE=
+=H7Ab
+-----END PGP SIGNATURE-----

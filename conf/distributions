@@ -1,0 +1,8 @@
+Origin: writerdeck
+Label: writerdeck
+Codename: trixie
+Suite: trixie
+Architectures: arm64
+Components: main
+Description: writerdeck packages for the Lenovo Duet 11 (ciri)
+SignWith: B1AE09D110270F1CDEC89F628964D0FE200B52D0

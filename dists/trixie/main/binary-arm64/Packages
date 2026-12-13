@@ -1,0 +1,103 @@
+Package: ciri-support
+Version: 0~git20261004164440.542342f
+Architecture: all
+Maintainer: Michał Kopeć <michal@nozomi.space>
+Depends: python3, unzip, e2fsprogs, ca-certificates, initramfs-tools, alsa-utils
+Recommends: iio-sensor-proxy, libwacom-common, wireplumber
+Homepage: https://github.com/mkopec/ciri-mainline
+Priority: optional
+Section: misc
+Filename: pool/main/c/ciri-support/ciri-support_0~git20261004164440.542342f_all.deb
+Size: 12544
+SHA256: b213cc6affcd230a196bf77a9bd5b41baa84fbe0b50e75377dc52e21bb146793
+SHA1: 2e52a30e41e6d395395ec6bf73d60b56b1002b10
+MD5sum: fbda1a180036ea1e86d490011acd2bea
+Description: Configuration and firmware installer for the Lenovo Chromebook Duet (Ciri)
+ Configuration for running a mainline kernel on the Lenovo Chromebook
+ Duet Gen 9 (Ciri, MediaTek MT8188): the audio UCM profile, the
+ accelerometer mount matrix, a libwacom entry and udev rules for the
+ stylus, the thermal governor rule, a service that applies the speaker
+ amplifier calibration from the VPD, and an initramfs hook for the
+ touchscreen firmware.
+ .
+ The touchscreen and camera firmware is only shipped with ChromeOS and is
+ not included. On installation, ciri-firmware-update downloads the official
+ ChromeOS recovery image for Ciri from Google and copies the firmware out of
+ it. Set CIRI_SUPPORT_SKIP_FIRMWARE=1 to skip this, and run
+ ciri-firmware-update later.
+Installed-Size: 80
+
+Package: linux-image-7.3.0-rc4-gb8f841230b16
+Source: linux-upstream
+Version: 7.3.0-rc4-gb8f841230b16-202612132150
+Architecture: arm64
+Maintainer: june <june@maestation1>
+Installed-Size: 235434
+Homepage: https://www.kernel.org/
+Priority: optional
+Section: kernel
+Filename: pool/main/l/linux-upstream/linux-image-7.3.0-rc4-gb8f841230b16_7.3.0-rc4-gb8f841230b16-202612132150_arm64.deb
+Size: 34562992
+SHA256: ab9d7ee9350bdf7f3b76a0fa609a4262ecc7ba6c85ef3da504af65bf4019fef4
+SHA1: d1b24b2bc91860f211905eaee82e565055e37567
+MD5sum: 276be7499a285618c7c639b6b783c1f1
+Description: Linux kernel, version 7.3.0-rc4-gb8f841230b16
+ This package contains the Linux kernel, modules and corresponding other
+ files, version: 7.3.0-rc4-gb8f841230b16.
+
+Package: linux-image-ciri
+Version: 7.3.0-rc4-gb8f841230b16-202612132150
+Architecture: arm64
+Maintainer: writerdeck <writerdeck@localhost>
+Depends: linux-image-7.3.0-rc4-gb8f841230b16 (= 7.3.0-rc4-gb8f841230b16-202612132150)
+Priority: optional
+Section: kernel
+Filename: pool/main/l/linux-image-ciri/linux-image-ciri_7.3.0-rc4-gb8f841230b16-202612132150_arm64.deb
+Size: 856
+SHA256: 5db0d9e1398578722511339afca843c9cd763040c4e3305d09c625e14f0b41ab
+SHA1: 87bcf96f5b2f2ed086a41adbd6b2a6f345b1ccb6
+MD5sum: 18497c43acb20784b8695b79fc888fe5
+Description: latest ciri-full kernel for the Lenovo Duet 11 (ciri)
+ Metapackage that always depends on the newest ciri-full kernel image
+ (mkopec/linux, branch ciri-full), so `apt upgrade` installs new kernels.
+Installed-Size: 0
+
+Package: writerdeck
+Version: 0~202612132150+ge59b6d9
+Architecture: all
+Maintainer: writerdeck <writerdeck@localhost>
+Depends: writerdeck-archive-keyring, ciri-support, linux-image-ciri, initramfs-tools, cage, foot, wordgrinder, wlr-randr, fonts-dejavu-core, dbus, network-manager, wpasupplicant, iw, firmware-mediatek, openssh-server, systemd-timesyncd, sudo, gdisk, parted, rsync, e2fsprogs, udev
+Priority: optional
+Section: misc
+Filename: pool/main/w/writerdeck/writerdeck_0~202612132150+ge59b6d9_all.deb
+Size: 5828
+SHA256: 149067959f880c8ae48c1fc97bbb46aee8de89abec5a6740dc6e61ac36a801c5
+SHA1: e6d830e68a2a94c41cca2af8546cad982b25cb15
+MD5sum: ca0bc0cffbaab4ab28f0265d7ad765dc
+Description: writerdeck distraction-free writing kiosk for the Lenovo Duet 11 (ciri)
+ Boots the Duet straight into a fullscreen word processor (WordGrinder in
+ foot, under the cage kiosk compositor), with tty1 autologin, getty escape
+ hatches on tty2-6 and ttyS0, root SSH, and the u-root (LinuxBoot) kernel
+ hook that rewrites /boot/grub/grub.cfg whenever a kernel is installed.
+ .
+ Also ships writerdeck-install-emmc, which copies a USB-booted system onto
+ the internal eMMC.
+Installed-Size: 32
+
+Package: writerdeck-archive-keyring
+Version: 0~202612132150+ge59b6d9
+Architecture: all
+Maintainer: writerdeck <writerdeck@localhost>
+Priority: optional
+Section: misc
+Filename: pool/main/w/writerdeck-archive-keyring/writerdeck-archive-keyring_0~202612132150+ge59b6d9_all.deb
+Size: 1360
+SHA256: 3d8972d13ce37bd046d9ae48b58d55b4720da0d0a56c1ccefeb9fb7396c45c80
+SHA1: 0180495eba2d5b94ab98c2c69ceefec8bcae3b60
+MD5sum: 16963a684a40a2ceebe5079b08ef05c6
+Description: apt source and signing key for the writerdeck package repository
+ Installs the writerdeck archive signing key and the apt source
+ (https://maesles.github.io/cirideck) so the device gets kernel, firmware-support and kiosk
+ updates through apt.
+Installed-Size: 8
+

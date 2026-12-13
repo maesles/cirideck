@@ -1,0 +1,6 @@
+Archive: trixie
+Component: main
+Origin: writerdeck
+Label: writerdeck
+Architecture: arm64
+Description: writerdeck packages for the Lenovo Duet 11 (ciri)

@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>writerdeck apt repository</title>
+<h1>writerdeck apt repository</h1>
+<p>Packages for the writerdeck distro on the Lenovo Duet 11 (ciri, MT8188), Debian trixie arm64.</p>
+<p>Signing key fingerprint: <code>B1AE09D110270F1CDEC89F628964D0FE200B52D0</code></p>
+<pre>
+curl -fsSL https://maesles.github.io/cirideck/writerdeck.gpg -o /usr/share/keyrings/writerdeck-archive-keyring.gpg
+cat > /etc/apt/sources.list.d/writerdeck.sources &lt;&lt;'EOF2'
+Types: deb
+URIs: https://maesles.github.io/cirideck
+Suites: trixie
+Components: main
+Signed-By: /usr/share/keyrings/writerdeck-archive-keyring.gpg
+EOF2
+apt update &amp;&amp; apt install writerdeck
+</pre>
