@@ -1,4 +1,4 @@
-
+# /etc/profile.d/writerdeck-kiosk.sh — sourced by root's login shell on tty1 (autologin).
 # writerdeck kiosk: on tty1, launch cage straight into the writing app.
 #
 # Debug escape: SSH in, then `touch /root/.no-kiosk && pkill cage`. cage quits on
@@ -8,5 +8,5 @@ if [ -z "$WAYLAND_DISPLAY" ] && [ -z "$DISPLAY" ] && [ "$(tty 2>/dev/null)" = "/
     if [ ! -d "$XDG_RUNTIME_DIR" ]; then
         mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
     fi
-    exec cage -s /usr/local/bin/writerdeck
+    exec cage -s /usr/bin/writerdeck
 fi

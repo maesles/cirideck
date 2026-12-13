@@ -91,27 +91,25 @@ Produces `rootfs/` (Debian **trixie** — current stable, arm64, minimal). Trixi
 needed because `firmware-mediatek` (the MT7921 WiFi/BT firmware) only exists in
 trixie+, not bookworm.
 
-## Step 4 — install the ciri support package + firmware
+## Step 4 — ciri-support package + firmware
 
-```sh
-sudo ./scripts/install-support.sh
-```
-
-There are no published releases yet, so this **builds `ciri-support` from source**
-(`package/build.sh`) and installs it into the rootfs. Its postinst runs
-`ciri-firmware-update`, which downloads the ChromeOS recovery image (~1.8 GB) and
-extracts the two ChromeOS-only firmware blobs (touchscreen + camera SCP), then
-installs the initramfs hook that bundles the touchscreen firmware.
+`ciri-support` is now built by `scripts/build-packages.sh` (from
+`ciri-mainline/package/build.sh`) and published to the writerdeck apt repo; the
+rootfs gets it as a dependency of the `writerdeck` package. Its postinst runs
+`ciri-firmware-update`, which downloads the ChromeOS recovery image (~1.8 GB) to
+extract the touchscreen + camera SCP firmware — unless `cache/firmware/` already
+has them (make-rootfs.sh restores that cache first). See `README.md`.
 
 ## Step 5 — assemble the bootable image
 
 ```sh
-sudo ./scripts/assemble-image.sh     # (build-image.sh is a thin wrapper)
+make packages repo   # .debs -> local signed apt repo (as you)
+make image           # sudo: rootfs from the repo -> kpart -> image
 ```
 
-Orchestrates steps 1–4, installs the kernel + modules + dtbs into the rootfs,
-builds the **initramfs** (bundling the touchscreen firmware via `ciri-support`'s
-hook), packages the kpart (kernel + initrd + dtbs), and assembles the image —
+Builds the rootfs by `apt install writerdeck` from the local repo (kernel .deb,
+`ciri-support`, kiosk; the kernel's postinst builds the **initramfs** with the
+touchscreen firmware), packages the kpart (kernel + initrd + dtbs), and assembles the image —
 **loop-free**, so it works in a container with no loop devices. The GPT layout is
 `p1=KernelA` (our kpart), `p2=KernelB` (spare), `p3=root` (ext4, `LABEL=rootpart`).
 There is no separate `/boot` partition — the kpart carries the kernel + initrd +

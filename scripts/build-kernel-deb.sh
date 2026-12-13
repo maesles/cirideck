@@ -1,22 +1,26 @@
 #!/usr/bin/env bash
-# Build the ciri-full kernel as Debian binary .deb packages.
+# Build the ciri-full kernel as Debian .debs, plus the linux-image-ciri
+# metapackage that tracks it. Output goes to $OUT (default out/debs):
 #
-# Produces (in the kernel source dir or its parent):
-#   linux-image-<kver>_<kver>-1_arm64.deb    kernel Image + modules + dtbs
-#   linux-headers-<kver>_<kver>-1_arm64.deb  headers (for out-of-tree modules)
-#   linux-libc-dev-<kver>_<kver>-1_arm64.deb libc headers
+#   linux-image-<kver>_<kver>-<stamp>_arm64.deb    kernel (Image.gz) + modules + dtbs
+#   linux-headers-<kver>_<kver>-<stamp>_arm64.deb  headers (for out-of-tree modules)
+#   linux-image-ciri_<kver>-<stamp>_arm64.deb      metapackage -> the above
 #
-# The .deb installs the kernel to /boot/vmlinuz-<kver>, the dtbs to
-# /usr/lib/linux-image-<kver>/, and the modules to /lib/modules/<kver>/.
-# On the device, install with:  dpkg -i linux-image-<kver>_*_arm64.deb
-# (a hook at /etc/kernel/postinst.d/zz-u-root-grub regenerates the u-root
-#  /boot/grub/grub.cfg — see files/u-root-kernel-hook).
+# The package version carries a UTC build stamp, so rebuilding the same kver
+# (e.g. a config-only fix) still upgrades on the device. Modules are stripped
+# to keep the image .deb under GitHub's 100 MB file limit. linux-libc-dev is
+# not shipped (it would shadow Debian's), nor is the -dbg package.
+#
+# On the device, writerdeck's /etc/kernel/postinst.d/zz-u-root-grub regenerates
+# the u-root /boot/grub/grub.cfg on install.
 #
 # Requires (in the kernel-build-deb / cb-root container): dpkg-dev debhelper
 # plus the usual aarch64 toolchain + build deps.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+. "$(dirname "$0")/config.sh"
+. "$ROOT/scripts/lib.sh"
+
 KERNEL_DIR="${KERNEL_DIR:-$ROOT/linux}"
 JOBS="${JOBS:-$(nproc)}"
 
@@ -26,14 +30,35 @@ if ! command -v dpkg-buildpackage >/dev/null 2>&1; then
 fi
 
 # 1. Configure + build the kernel (applies the -e flags in build-kernel.sh).
-"$ROOT/scripts/build-kernel.sh"
+KERNEL_DIR="$KERNEL_DIR" "$ROOT/scripts/build-kernel.sh"
 
-# 2. Package as a binary .deb (bindeb-pkg = binary only; deb-pkg also builds source).
+# 2. Package as binary .debs.
 cd "$KERNEL_DIR"
 export ARCH=arm64
 export CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
-make -j"$JOBS" bindeb-pkg
+KVER="$(make -s kernelrelease)"
+KPKGVER="${KVER}-${BUILD_STAMP}"
+
+# bindeb-pkg writes into the parent dir; clear stale debs for this kver first
+rm -f ../linux-*_"${KPKGVER}"_arm64.deb
+make -j"$JOBS" \
+  KDEB_PKGVERSION="$KPKGVER" \
+  INSTALL_MOD_STRIP=1 \
+  DEB_BUILD_PROFILES="pkg.linux-upstream.nokerneldbg" \
+  bindeb-pkg
+
+mkdir -p "$OUT"
+for p in linux-image linux-headers; do
+  f="../${p}-${KVER}_${KPKGVER}_arm64.deb"
+  [ -f "$f" ] || { echo "error: expected $f was not built" >&2; exit 1; }
+  mv "$f" "$OUT/"
+done
+rm -f ../linux-libc-dev_"${KPKGVER}"_arm64.deb ../linux-image-"${KVER}"-dbg_"${KPKGVER}"_arm64.deb \
+      ../linux-upstream_"${KPKGVER}"_arm64.{buildinfo,changes}
+
+# 3. linux-image-ciri metapackage
+build_deb "$ROOT/packaging/linux-image-ciri" "$KPKGVER" "$OUT" \
+  KVER="$KVER" KPKGVER="$KPKGVER"
 
 echo
-echo "done. Look for the .deb packages here:"
-ls -la ./*.deb ../*.deb 2>/dev/null || true
+echo "done. kernel $KVER packaged as $KPKGVER in $OUT"

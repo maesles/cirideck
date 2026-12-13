@@ -1,0 +1,15 @@
+Package: writerdeck
+Version: @VERSION@
+Architecture: all
+Maintainer: @MAINTAINER@
+Section: misc
+Priority: optional
+Depends: writerdeck-archive-keyring, ciri-support, linux-image-ciri, initramfs-tools, cage, foot, wordgrinder, wlr-randr, fonts-dejavu-core, dbus, network-manager, wpasupplicant, iw, firmware-mediatek, openssh-server, systemd-timesyncd, sudo, gdisk, parted, rsync, e2fsprogs, udev
+Description: writerdeck distraction-free writing kiosk for the Lenovo Duet 11 (ciri)
+ Boots the Duet straight into a fullscreen word processor (WordGrinder in
+ foot, under the cage kiosk compositor), with tty1 autologin, getty escape
+ hatches on tty2-6 and ttyS0, root SSH, and the u-root (LinuxBoot) kernel
+ hook that rewrites /boot/grub/grub.cfg whenever a kernel is installed.
+ .
+ Also ships writerdeck-install-emmc, which copies a USB-booted system onto
+ the internal eMMC.

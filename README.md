@@ -1,0 +1,81 @@
+# writerdeck
+
+A distraction-free writing deck on the Lenovo Chromebook Duet 11 (ciri, MT8188):
+coreboot → LinuxBoot (u-root) → kexec → Debian trixie, booting straight into
+WordGrinder under the cage kiosk.
+
+Everything on the device ships as `.deb`s from a signed apt repo hosted in a
+GitHub repo (served by GitHub Pages). The USB image is built *from* that repo, so
+after install the device updates with plain `apt update && apt upgrade`.
+
+| package | what |
+|---|---|
+| `writerdeck` | kiosk launcher, tty1 autologin, getty/ssh escape hatches, u-root kernel hook, `writerdeck-install-emmc` |
+| `writerdeck-archive-keyring` | repo signing key + `/etc/apt/sources.list.d/writerdeck.sources` |
+| `linux-image-ciri` | metapackage → newest `linux-image-<kver>` (mkopec/linux `ciri-full`) |
+| `ciri-support` | mkopec/ciri-mainline, republished |
+
+Sources: `packaging/<pkg>/root/` (files) + `packaging/<pkg>/DEBIAN/` (control
+template, maintainer scripts). Config: `scripts/config.sh`, overridden by a
+gitignored `config.local.sh`.
+
+## One-time setup
+
+1. Create an empty GitHub repo (e.g. `writerdeck-apt`) and enable Pages from the
+   `main` branch, root folder.
+2. `config.local.sh`:
+   ```sh
+   APT_URL=https://<you>.github.io/writerdeck-apt
+   APT_GIT_REMOTE=git@github.com:<you>/writerdeck-apt.git
+   ```
+3. In the Debian build container: `make deps`.
+4. `make keygen` — creates the signing key and writes its public half to
+   `packaging/writerdeck-archive-keyring/root/usr/share/keyrings/`. Commit that
+   file, and back up the secret key (the command prints how).
+
+## Releasing updates
+
+```sh
+make release          # build all .debs (kernel too) + publish to GitHub
+make packages-nok publish   # kiosk/ciri-support only, no kernel rebuild
+```
+
+`make repo` does the import without pushing. The repo keeps the newest
+`KEEP_KERNELS` (2) kernels, and refuses any .deb over GitHub's 100 MB file
+limit (modules are stripped to stay under it).
+
+Versions need no manual bumps: writerdeck packages are `0~<UTC stamp>+g<sha>`,
+kernels `<kver>-<UTC stamp>`, ciri-support `0~git<commit date>.<sha>`.
+
+## Fresh install
+
+```sh
+make packages repo    # or reuse an existing apt-repo/ checkout
+make image            # sudo; WITH_OBSIDIAN=1 to bundle the Obsidian AppImage
+make flash            # sudo; writes ciri-debian.img to a USB stick
+```
+
+On the Duet: boot the stick (Ctrl+U), log in as root/root, run
+`writerdeck-install-emmc` (`--yes` to skip the prompt), then flash coreboot
+(see `first-flash.md`). Change the root password.
+
+## Moving an existing device onto apt
+
+```sh
+curl -fsSL $APT_URL/writerdeck.gpg -o /usr/share/keyrings/writerdeck-archive-keyring.gpg
+cat > /etc/apt/sources.list.d/writerdeck.sources <<EOF
+Types: deb
+URIs: $APT_URL
+Suites: trixie
+Components: main
+Signed-By: /usr/share/keyrings/writerdeck-archive-keyring.gpg
+EOF
+apt update && apt install writerdeck
+rm -f /usr/local/bin/writerdeck /usr/local/bin/writerdeck-shell
+# then delete the writerdeck block appended to /root/.profile
+# (the kiosk now starts from /etc/profile.d/writerdeck-kiosk.sh)
+```
+
+The first `apt install` pulls the packaged kernel and rewrites
+`/boot/grub/grub.cfg` for it. The old `/boot/Image-<kver>` kernel stays on disk
+as a fallback until you delete it.

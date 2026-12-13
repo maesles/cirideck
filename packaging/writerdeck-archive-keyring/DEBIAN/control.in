@@ -1,0 +1,10 @@
+Package: writerdeck-archive-keyring
+Version: @VERSION@
+Architecture: all
+Maintainer: @MAINTAINER@
+Section: misc
+Priority: optional
+Description: apt source and signing key for the writerdeck package repository
+ Installs the writerdeck archive signing key and the apt source
+ (@APT_URL@) so the device gets kernel, firmware-support and kiosk
+ updates through apt.

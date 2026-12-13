@@ -1,0 +1,72 @@
+#!/bin/sh
+# Regenerate the u-root (LinuxBoot) /boot/grub/grub.cfg after a kernel
+# install/remove. Shipped by the writerdeck package as
+#   /etc/kernel/postinst.d/zz-u-root-grub
+#   /etc/kernel/postrm.d/zz-u-root-grub  (symlink)
+# Debian kernel packages run these with the kernel version as $1; "zz-" sorts
+# it after initramfs-tools so the initrd already exists.
+#
+# The device boots coreboot -> u-root -> kexec, and u-root parses grub.cfg off
+# the eMMC. arm64 kernel .debs ship /boot/vmlinuz-<kver> as Image.gz, which
+# kexec_file_load can't take, so we keep a decompressed /boot/Image-<kver>.
+#
+# Env (used by writerdeck-install-emmc):
+#   UROOT_ROOT  operate on a root mounted elsewhere (default: /)
+#   CIRI_SKU    skip SKU detection (sku0, sku1, ...)
+set -e
+
+R="${UROOT_ROOT:-}"
+KVER="${1:-}"
+[ -n "$KVER" ] || exit 0
+
+newest_kernel() {
+  # newest /boot/vmlinuz-* other than $1
+  ls "$R"/boot/vmlinuz-* 2>/dev/null | sed 's|.*/vmlinuz-||' | grep -vxF "${1:-}" \
+    | sort -V | tail -1
+}
+
+case "$0" in
+  */postrm.d/*)
+    # postrm also runs on upgrade; the new version's postinst handles that.
+    case "${DEB_MAINT_PARAMS:-remove}" in remove*|purge*) ;; *) exit 0 ;; esac
+    rm -f "$R/boot/Image-$KVER"
+    KVER="$(newest_kernel "$KVER")"
+    if [ -z "$KVER" ]; then
+      echo "u-root grub.cfg: no kernels left; leaving grub.cfg alone" >&2
+      exit 0
+    fi
+    ;;
+esac
+
+SKU="${CIRI_SKU:-$(tr '\0' '\n' 2>/dev/null < /proc/device-tree/compatible | grep -o 'sku[0-9]' | head -1)}"
+[ -n "$SKU" ] || SKU="sku0"
+
+# Image: decompress Image.gz if needed; fall back to the old custom layout.
+IMAGE="/boot/Image-$KVER"
+if [ -f "$R/boot/vmlinuz-$KVER" ]; then
+  if [ "$(head -c2 "$R/boot/vmlinuz-$KVER" | od -An -tx1 | tr -d ' ')" = "1f8b" ]; then
+    gzip -dc "$R/boot/vmlinuz-$KVER" > "$R/boot/Image-$KVER.tmp"
+    mv "$R/boot/Image-$KVER.tmp" "$R/boot/Image-$KVER"
+  else
+    IMAGE="/boot/vmlinuz-$KVER"
+  fi
+fi
+[ -f "$R$IMAGE" ] || { echo "u-root grub.cfg: no kernel image for $KVER" >&2; exit 1; }
+
+# dtb: Debian layout first, custom layout as a fallback.
+DTB="/usr/lib/linux-image-$KVER/mediatek/mt8188-geralt-ciri-$SKU.dtb"
+[ -f "$R$DTB" ] || DTB="/boot/dtb-$KVER/mt8188-geralt-ciri-$SKU.dtb"
+
+mkdir -p "$R/boot/grub"
+cat > "$R/boot/grub/grub.cfg.new" <<EOF
+set default=0
+set timeout=0
+menuentry "Debian" {
+    linux $IMAGE root=LABEL=rootpart rootwait rw console=tty1 console=ttyS0,115200 earlycon net.ifnames=0 ipv6.disable=1 noresume fsck.fix=yes fsck.repair=yes fbcon=rotate:3
+    initrd /boot/initrd.img-$KVER
+    devicetree $DTB
+}
+EOF
+mv "$R/boot/grub/grub.cfg.new" "$R/boot/grub/grub.cfg"
+
+echo "u-root grub.cfg -> kernel $KVER ($SKU)"

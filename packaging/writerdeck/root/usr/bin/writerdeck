@@ -17,6 +17,6 @@ case "${WRITERDECK_MODE:-wordgrinder}" in
     exec /usr/local/bin/Obsidian.AppImage --appimage-extract-and-run --no-sandbox
     ;;
   wordgrinder|*)
-    exec foot /usr/local/bin/writerdeck-shell
+    exec foot /usr/bin/writerdeck-shell
     ;;
 esac

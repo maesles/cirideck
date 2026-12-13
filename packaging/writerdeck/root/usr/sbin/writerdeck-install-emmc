@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Install writerdeck (Debian) to the Duet 11's internal eMMC.
+#
+# RUN THIS ON THE DEVICE — boot the USB image first (depthcharge / Ctrl+U), then
+# run this from that running system. It repartitions the internal eMMC, copies
+# the running system onto it, and writes the grub.cfg that u-root (the
+# LinuxBoot payload) will kexec once coreboot is flashed.
+#
+# Usage:
+#   writerdeck-install-emmc            # asks for confirmation
+#   writerdeck-install-emmc --yes      # non-interactive (destroys the eMMC!)
+# Env: EMMC=/dev/mmcblk0  CIRI_SKU=sku0 (override SKU detection)
+
+set -euo pipefail
+
+EMMC="${EMMC:-/dev/mmcblk0}"
+YES=0
+for a in "$@"; do
+  case "$a" in
+    -y|--yes) YES=1 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    *) echo "error: unknown argument $a" >&2; exit 1 ;;
+  esac
+done
+
+HOOK=/etc/kernel/postinst.d/zz-u-root-grub
+
+if [ "$(id -u)" -ne 0 ]; then echo "error: run as root" >&2; exit 1; fi
+[ -b "$EMMC" ] || { echo "error: $EMMC not found" >&2; exit 1; }
+[ -x "$HOOK" ] || { echo "error: $HOOK missing — is the writerdeck package installed?" >&2; exit 1; }
+for t in sgdisk partprobe mkfs.ext4 rsync; do
+  command -v "$t" >/dev/null 2>&1 || { echo "error: $t not found — apt install gdisk parted e2fsprogs rsync" >&2; exit 1; }
+done
+
+# refuse to wipe the disk we're running from
+if [[ "$(findmnt -n -o SOURCE /)" == "$EMMC"* ]]; then
+  echo "error: / is on $EMMC — boot from the USB image to install" >&2
+  exit 1
+fi
+
+if [ "$YES" -ne 1 ]; then
+  echo "WARNING: this DESTROYS all data on $EMMC (the internal eMMC, i.e. ChromeOS)."
+  read -r -p "Type 'emmc' to confirm: " c
+  [ "$c" = emmc ] || { echo "aborted" >&2; exit 1; }
+fi
+
+# 1. partition: one GPT ext4 partition, LABEL=rootpart
+echo ">> partitioning $EMMC"
+sgdisk -Z "$EMMC"
+sgdisk -n 1:2048:0 -t 1:8300 -c 1:root "$EMMC"
+partprobe "$EMMC" 2>/dev/null || true
+udevadm settle 2>/dev/null || true
+
+# 2. filesystem
+echo ">> mkfs"
+mkfs.ext4 -F -L rootpart -O '^has_journal' -m 2 "${EMMC}p1"
+
+# 3. mount + copy the running system
+MNT="$(mktemp -d)"
+trap 'umount "$MNT" 2>/dev/null || true; rmdir "$MNT" 2>/dev/null || true' EXIT
+mount "${EMMC}p1" "$MNT"
+echo ">> copying the running system onto the eMMC (this takes a minute) ..."
+rsync -aHAXx \
+  --exclude=/dev --exclude=/proc --exclude=/sys --exclude=/run \
+  --exclude=/tmp --exclude=/mnt --exclude=/lost+found \
+  / "$MNT/"
+mkdir -p "$MNT"/{dev,proc,sys,run,tmp,mnt}
+chmod 1777 "$MNT/tmp"
+
+# 4. grub.cfg for u-root — same hook apt runs on every kernel upgrade
+KVER="$(ls "$MNT"/boot/vmlinuz-* "$MNT"/boot/Image-* 2>/dev/null \
+  | sed -E 's|.*/(vmlinuz|Image)-||' | grep -v '\.bak$' | sort -uV | tail -1 || true)"
+[ -n "$KVER" ] || { echo "error: no kernel found in /boot" >&2; exit 1; }
+UROOT_ROOT="$MNT" "$HOOK" "$KVER"
+
+# 5. fstab
+cat > "$MNT/etc/fstab" <<EOF
+LABEL=rootpart / ext4 defaults,noatime,nodiratime,errors=remount-ro 0 1
+EOF
+
+sync
+echo
+echo "done. The eMMC now has writerdeck + /boot + grub.cfg (kernel $KVER)."
+echo "Once coreboot is flashed, the device will boot: coreboot -> LinuxBoot -> kexec -> Debian."
+echo "Updates from here on:  apt update && apt upgrade"

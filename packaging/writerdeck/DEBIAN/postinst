@@ -1,0 +1,29 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+	# escape hatches: getty on tty2-6 (VT) and ttyS0 (serial via SuzyQable)
+	if [ -z "$2" ]; then
+		for t in 2 3 4 5 6; do
+			systemctl enable "getty@tty$t.service" >/dev/null 2>&1 || true
+		done
+		systemctl enable serial-getty@ttyS0.service ssh.service systemd-timesyncd.service >/dev/null 2>&1 || true
+	fi
+	if [ -d /run/systemd/system ]; then
+		systemctl daemon-reload || true
+		systemctl try-reload-or-restart ssh.service >/dev/null 2>&1 || true
+	fi
+
+	# The kernel and ciri-support (which adds the touchscreen firmware to the
+	# initramfs) may have been configured before this package's kernel hook
+	# existed, so on first install rebuild the initrd and write grub.cfg.
+	KVER="$(ls /boot/vmlinuz-* 2>/dev/null | sed 's|.*/vmlinuz-||' | sort -V | tail -1)"
+	if [ -n "$KVER" ]; then
+		if [ -z "$2" ] && command -v update-initramfs >/dev/null; then
+			update-initramfs -u -k "$KVER" || true
+		fi
+		/etc/kernel/postinst.d/zz-u-root-grub "$KVER" || true
+	fi
+fi
+
+exit 0

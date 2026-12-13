@@ -7,7 +7,7 @@ cable shows up. Read it once now, then follow it in order.
 
 - `ciri-debian.img` — bootable Debian (USB, depthcharge). Verified.
 - `coreboot/build/coreboot.rom` — coreboot + LinuxBoot payload. Built.
-- `install-to-emmc.sh` — installs Debian + grub.cfg onto the eMMC (runs on device).
+- `writerdeck-install-emmc` (in the `writerdeck` package) — installs Debian + grub.cfg onto the eMMC (runs on device).
 - `coreboot.md`, `boot-chain.md` — reference docs.
 
 ## What you need on the day
@@ -59,7 +59,7 @@ Verify it's non-trivial (`ls -la stock.rom` — should be 8 MB).
 2. The installer is already baked into the image. Log in as `root` (password
    `root`), then:
    ```sh
-   /root/install-to-emmc.sh
+   writerdeck-install-emmc        # or --yes to skip the prompt
    ```
    Confirm with `emmc` when prompted. This wipes ChromeOS from the eMMC and
    copies the running Debian + `grub.cfg`.
@@ -122,7 +122,7 @@ This is why step 2 is non-negotiable.
 These are the things I couldn't confirm from source alone — check them on the
 first boot and adjust if needed:
 
-1. **`grub.cfg` location/format.** `install-to-emmc.sh` writes `/boot/grub/grub.cfg`
+1. **`grub.cfg` location/format.** `writerdeck-install-emmc` (via the zz-u-root-grub kernel hook) writes `/boot/grub/grub.cfg`
    with standard `linux`/`initrd`/`devicetree` directives (per firmware.md's
    "kexecs into the GRUB configuration"). If u-root's `boot` command can't find
    or parse it, the fix is either a different path or a u-root-native config —

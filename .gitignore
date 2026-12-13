@@ -5,3 +5,7 @@ cache/
 *.img
 *.fit
 *.kpart
+
+out/
+apt-repo/
+config.local.sh
