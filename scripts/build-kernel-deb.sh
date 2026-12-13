@@ -3,13 +3,13 @@
 # metapackage that tracks it. Output goes to $OUT (default out/debs):
 #
 #   linux-image-<kver>_<kver>-<stamp>_arm64.deb    kernel (Image.gz) + modules + dtbs
-#   linux-headers-<kver>_<kver>-<stamp>_arm64.deb  headers (for out-of-tree modules)
 #   linux-image-ciri_<kver>-<stamp>_arm64.deb      metapackage -> the above
 #
 # The package version carries a UTC build stamp, so rebuilding the same kver
 # (e.g. a config-only fix) still upgrades on the device. Modules are stripped
 # to keep the image .deb under GitHub's 100 MB file limit. linux-libc-dev is
-# not shipped (it would shadow Debian's), nor is the -dbg package.
+# not shipped (it would shadow Debian's), nor are -dbg and linux-headers (no
+# out-of-tree modules here; building headers would need arm64 libssl-dev).
 #
 # On the device, writerdeck's /etc/kernel/postinst.d/zz-u-root-grub regenerates
 # the u-root /boot/grub/grub.cfg on install.
@@ -44,16 +44,17 @@ rm -f ../linux-*_"${KPKGVER}"_arm64.deb
 make -j"$JOBS" \
   KDEB_PKGVERSION="$KPKGVER" \
   INSTALL_MOD_STRIP=1 \
-  DEB_BUILD_PROFILES="pkg.linux-upstream.nokerneldbg" \
+  KDEB_CHANGELOG_DIST="$SUITE" \
+  DEB_BUILD_PROFILES="pkg.linux-upstream.nokerneldbg pkg.linux-upstream.nokernelheaders" \
   bindeb-pkg
 
 mkdir -p "$OUT"
-for p in linux-image linux-headers; do
+for p in linux-image; do
   f="../${p}-${KVER}_${KPKGVER}_arm64.deb"
   [ -f "$f" ] || { echo "error: expected $f was not built" >&2; exit 1; }
   mv "$f" "$OUT/"
 done
-rm -f ../linux-libc-dev_"${KPKGVER}"_arm64.deb ../linux-image-"${KVER}"-dbg_"${KPKGVER}"_arm64.deb \
+rm -f ../linux-headers-"${KVER}"_"${KPKGVER}"_arm64.deb ../linux-libc-dev_"${KPKGVER}"_arm64.deb ../linux-image-"${KVER}"-dbg_"${KPKGVER}"_arm64.deb \
       ../linux-upstream_"${KPKGVER}"_arm64.{buildinfo,changes}
 
 # 3. linux-image-ciri metapackage

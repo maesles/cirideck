@@ -8,7 +8,10 @@ ROOT="${ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 
 # Public URL of the apt repo (the GitHub Pages site of the apt repo's GitHub repo).
 APT_URL="${APT_URL:-https://CHANGEME.github.io/writerdeck-apt}"
-# Local clone of that GitHub repo; publish-repo.sh writes the reprepro tree here.
+# Branch of APT_GIT_REMOTE that holds the repo (Pages serves it). Kept as an
+# orphan branch, so it shares no history with the source.
+APT_GIT_BRANCH="${APT_GIT_BRANCH:-gh-pages}"
+# Local checkout of that branch; publish-repo.sh writes the reprepro tree here.
 APT_REPO_DIR="${APT_REPO_DIR:-$ROOT/apt-repo}"
 # GPG key (fingerprint or uid) that signs the repo. `make keygen` creates one.
 GPG_KEY="${GPG_KEY:-writerdeck-archive}"

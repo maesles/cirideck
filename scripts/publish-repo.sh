@@ -45,14 +45,26 @@ for d in "${DEBS[@]}"; do
   fi
 done
 
-# ---- repo checkout ----
-if [ ! -d "$APT_REPO_DIR" ]; then
+# ---- repo checkout: $APT_GIT_BRANCH of $APT_GIT_REMOTE ----
+if [ ! -d "$APT_REPO_DIR/.git" ]; then
+  mkdir -p "$APT_REPO_DIR"
+  git -C "$APT_REPO_DIR" init -q -b "$APT_GIT_BRANCH"
   if [ -n "${APT_GIT_REMOTE:-}" ]; then
-    git clone "$APT_GIT_REMOTE" "$APT_REPO_DIR"
-  else
-    mkdir -p "$APT_REPO_DIR"
-    git -C "$APT_REPO_DIR" init -q -b main
+    git -C "$APT_REPO_DIR" remote add origin "$APT_GIT_REMOTE"
+    if git -C "$APT_REPO_DIR" ls-remote --exit-code --heads origin "$APT_GIT_BRANCH" >/dev/null 2>&1; then
+      echo ">> fetching existing $APT_GIT_BRANCH from $APT_GIT_REMOTE"
+      git -C "$APT_REPO_DIR" fetch -q origin "$APT_GIT_BRANCH"
+      git -C "$APT_REPO_DIR" checkout -q -B "$APT_GIT_BRANCH" FETCH_HEAD
+      git -C "$APT_REPO_DIR" branch -q -u "origin/$APT_GIT_BRANCH" 2>/dev/null || true
+    else
+      echo ">> $APT_GIT_BRANCH doesn't exist on $APT_GIT_REMOTE yet; starting it fresh (orphan)"
+    fi
   fi
+fi
+CUR_BRANCH="$(git -C "$APT_REPO_DIR" symbolic-ref --short HEAD 2>/dev/null || true)"
+if [ "$CUR_BRANCH" != "$APT_GIT_BRANCH" ]; then
+  echo "error: $APT_REPO_DIR is on branch '$CUR_BRANCH', expected '$APT_GIT_BRANCH'" >&2
+  exit 1
 fi
 
 mkdir -p "$APT_REPO_DIR/conf"
@@ -137,7 +149,7 @@ if [ "$PUSH" -eq 1 ]; then
     echo ">> nothing changed"
   else
     git -C "$APT_REPO_DIR" commit -q -m "publish $BUILD_STAMP"
-    git -C "$APT_REPO_DIR" push
+    git -C "$APT_REPO_DIR" push -u origin "$APT_GIT_BRANCH"
   fi
   echo ">> live at $APT_URL (once Pages finishes deploying)"
 else

@@ -42,7 +42,7 @@ flash:
 
 deps:
 	$(SUDO) apt-get install -y \
-	  build-essential bc bison flex libssl-dev libelf-dev cpio kmod rsync \
+	  build-essential bc bison flex libssl-dev libelf-dev libdw-dev python3 cpio kmod rsync \
 	  gcc-aarch64-linux-gnu dpkg-dev debhelper fakeroot \
 	  reprepro gnupg git debootstrap qemu-user-static \
 	  vboot-kernel-utils cgpt u-boot-tools xz-utils gdisk e2fsprogs jq curl

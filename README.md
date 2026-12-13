@@ -21,12 +21,14 @@ gitignored `config.local.sh`.
 
 ## One-time setup
 
-1. Create an empty GitHub repo (e.g. `writerdeck-apt`) and enable Pages from the
-   `main` branch, root folder.
+1. The apt repo lives on an orphan `gh-pages` branch of this repo's GitHub
+   remote (checked out at `apt-repo/`). After the first `make publish` creates
+   it, set Settings → Pages → "Deploy from a branch" → `gh-pages`, `/ (root)`.
 2. `config.local.sh`:
    ```sh
-   APT_URL=https://<you>.github.io/writerdeck-apt
-   APT_GIT_REMOTE=git@github.com:<you>/writerdeck-apt.git
+   APT_URL=https://<you>.github.io/<repo>
+   APT_GIT_REMOTE=git@github.com:<you>/<repo>.git
+   # APT_GIT_BRANCH=gh-pages   (default)
    ```
 3. In the Debian build container: `make deps`.
 4. `make keygen` — creates the signing key and writes its public half to
