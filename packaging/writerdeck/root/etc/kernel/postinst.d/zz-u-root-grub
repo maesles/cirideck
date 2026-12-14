@@ -62,16 +62,45 @@ DTB="/usr/lib/linux-image-$KVER/mediatek/mt8188-geralt-ciri-$SKU.dtb"
 # skips its boot logo at CONSOLE_LOGLEVEL_QUIET. With the console on serial,
 # Plymouth would fall back to its text "details" splash unless told to ignore
 # serial consoles.
+COMMON="console=ttyS0,115200 earlycon net.ifnames=0 ipv6.disable=1 noresume fsck.fix=yes fsck.repair=yes fbcon=rotate:3 fbcon=logo-pos:center fbcon=logo-count:1 vt.global_cursor_default=0 splash plymouth.ignore-serial-consoles"
+
+# Default entry: through the initramfs, which starts the Plymouth splash early
+# (~2.5 s after the kexec instead of ~6 s from systemd).
+#
+# Second entry: no initramfs. The kernel has the eMMC, ext4 and display drivers
+# built in and mounts root itself (read-only, so systemd-fsck-root can check it
+# before fstab remounts it rw). Measured on the Duet it reaches the kiosk no
+# sooner - the coldplug work just moves into systemd - so it's only an
+# alternative. The kernel can't resolve LABEL= on its own, so it uses the
+# partition's PARTUUID, written only once we've verified the filesystem we're
+# installing to really is rootpart (in an image-build chroot it isn't, and we'd
+# pick up the build host's disk).
+ROOTDEV="$(findmnt -n -o SOURCE -T "${R:-/}" 2>/dev/null || true)"
+PARTUUID=
+if [ -b "$ROOTDEV" ] && [ "$(blkid -s LABEL -o value "$ROOTDEV" 2>/dev/null)" = rootpart ]; then
+  PARTUUID="$(blkid -s PARTUUID -o value "$ROOTDEV" 2>/dev/null || true)"
+fi
+
 mkdir -p "$R/boot/grub"
-cat > "$R/boot/grub/grub.cfg.new" <<EOF
-set default=0
-set timeout=0
+{
+  echo "set default=0"
+  echo "set timeout=0"
+  cat <<EOF
 menuentry "Debian" {
-    linux $IMAGE root=LABEL=rootpart rootwait rw console=ttyS0,115200 earlycon net.ifnames=0 ipv6.disable=1 noresume fsck.fix=yes fsck.repair=yes fbcon=rotate:3 fbcon=logo-pos:center fbcon=logo-count:1 vt.global_cursor_default=0 splash plymouth.ignore-serial-consoles
+    linux $IMAGE root=LABEL=rootpart rootwait rw $COMMON
     initrd /boot/initrd.img-$KVER
     devicetree $DTB
 }
 EOF
+  if [ -n "$PARTUUID" ]; then
+    cat <<EOF
+menuentry "Debian (no initramfs)" {
+    linux $IMAGE root=PARTUUID=$PARTUUID rootfstype=ext4 rootwait ro $COMMON
+    devicetree $DTB
+}
+EOF
+  fi
+} > "$R/boot/grub/grub.cfg.new"
 mv "$R/boot/grub/grub.cfg.new" "$R/boot/grub/grub.cfg"
 
-echo "u-root grub.cfg -> kernel $KVER ($SKU)"
+echo "u-root grub.cfg -> kernel $KVER ($SKU)${PARTUUID:+, plus a no-initramfs entry (root PARTUUID=$PARTUUID)}"

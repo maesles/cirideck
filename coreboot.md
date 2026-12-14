@@ -112,7 +112,7 @@ u-root live under `payloads/external/LinuxBoot/build/` (git-ignored).
 `targets/linux.mk` re-applies `patches/0*-*.patch` whenever it re-extracts the
 kernel, so `make clean` is safe. Likewise `targets/u-root.mk` applies
 `patches/u-root-*.patch` to a fresh u-root clone; the one there gives u-root's
-`boot` a `-timeout` flag (default 2 s instead of a fixed 10 s menu wait) and a
+`boot` a `-timeout` flag (default 1 s instead of a fixed 10 s menu wait) and a
 `-wait` flag (rescan block devices for up to 10 s: with the fast zstd initramfs,
 init otherwise gets there before the eMMC has probed and drops to the shell). After
 changing a u-root patch, `rm payloads/external/LinuxBoot/build/initramfs_u-root.cpio`

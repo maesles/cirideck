@@ -39,6 +39,10 @@ export ARCH=arm64
 export CROSS_COMPILE
 
 echo ">> configuring ..."
+# The MT7921 WiFi stack is modular: a built-in driver requests its firmware
+# before the rootfs is mounted, which breaks the no-initramfs boot entry (see
+# the u-root grub hook) and puts the firmware load on the initramfs's udev
+# settle. As a module it loads from the rootfs.
 # GPIO_SHARED_PROXY built in: the touchscreen and the panel share GPIO 25
 # (display reset / panel enable), which goes through the shared-GPIO proxy. As a
 # module (the default) it only loads from the rootfs, so the panel probe defers,
@@ -56,11 +60,11 @@ make defconfig
   -e CONFIG_RFKILL \
   -e CONFIG_CFG80211 \
   -e CONFIG_MAC80211 \
-  -e CONFIG_MT76_CORE \
-  -e CONFIG_MT76_CONNAC_LIB \
-  -e CONFIG_MT792x_LIB \
-  -e CONFIG_MT7921_COMMON \
-  -e CONFIG_MT7921E \
+  -m CONFIG_MT76_CORE \
+  -m CONFIG_MT76_CONNAC_LIB \
+  -m CONFIG_MT792x_LIB \
+  -m CONFIG_MT7921_COMMON \
+  -m CONFIG_MT7921E \
   -e CONFIG_PCIE_MEDIATEK_GEN3 \
   -e CONFIG_PHY_MTK_PCIE \
   -e CONFIG_POWER_SEQUENCING_PCIE_M2 \
