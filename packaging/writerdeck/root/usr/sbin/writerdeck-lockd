@@ -1,0 +1,192 @@
+#!/usr/bin/python3
+"""writerdeck-lockd: the lock button and the keyboard cover.
+
+Lock (short press of the power/lock button, or closing the cover):
+  turn the panel off through cage (wlr-randr) and grab the keyboard and
+  touchscreen, so typing/touching while locked reaches nothing; after
+  WRITERDECK_LOCK_SUSPEND seconds still locked, suspend.
+Unlock (the button again, or opening the cover): panel back on, input released.
+Waking from suspend unlocks too, unless the cover is still closed.
+
+logind ignores the power key and lid (/etc/systemd/logind.conf.d/writerdeck.conf),
+except a long press of the button, which still powers off cleanly.
+"""
+import array
+import fcntl
+import glob
+import os
+import select
+import struct
+import subprocess
+import sys
+import time
+
+EV_KEY, EV_SW = 0x01, 0x05
+KEY_POWER, SW_LID = 116, 0
+EVENT = struct.Struct("llHHi")          # struct input_event (64-bit time)
+EVIOCGRAB = 0x40044590                  # _IOW('E', 0x90, int)
+
+
+def ioc_gsw(length):
+    return (2 << 30) | (length << 16) | (ord("E") << 8) | 0x1B
+
+
+def read_defaults():
+    conf = {"WRITERDECK_SCALE": "2", "WRITERDECK_LOCK_SUSPEND": "300"}
+    try:
+        with open("/etc/default/writerdeck") as f:
+            for line in f:
+                line = line.split("#", 1)[0].strip()
+                if "=" in line:
+                    k, v = line.split("=", 1)
+                    conf[k.strip()] = v.strip().strip('"')
+    except OSError:
+        pass
+    return conf
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def device_name(path):
+    try:
+        with open(f"/sys/class/input/{os.path.basename(path)}/device/name") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def find_buttons():
+    for path in sorted(glob.glob("/dev/input/event*")):
+        if device_name(path) == "cros_ec_buttons":
+            return path
+    return None
+
+
+class Lock:
+    def __init__(self, buttons_fd):
+        self.buttons_fd = buttons_fd
+        self.locked = False
+        self.locked_at = 0.0
+        self.grabbed = []
+        self.ignore_power_until = 0.0
+
+    # --- display, through the running cage (as the writer user) -----------
+    def wlr_randr(self, *args):
+        rt = "/run/writerdeck"
+        sockets = sorted(glob.glob(f"{rt}/wayland-*[0-9]"))
+        if not sockets:
+            log("no wayland socket; is the kiosk running?")
+            return
+        env = dict(os.environ, XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=os.path.basename(sockets[0]))
+        subprocess.run(["runuser", "-u", "writer", "--", "wlr-randr", "--output", "DSI-1", *args],
+                       env=env, check=False)
+
+    # --- input: everything but the buttons device --------------------------
+    def grab_input(self):
+        for path in sorted(glob.glob("/dev/input/event*")):
+            if device_name(path) == "cros_ec_buttons":
+                continue
+            try:
+                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                fcntl.ioctl(fd, EVIOCGRAB, 1)
+                self.grabbed.append(fd)
+            except OSError:
+                pass
+
+    def release_input(self):
+        for fd in self.grabbed:
+            try:
+                fcntl.ioctl(fd, EVIOCGRAB, 0)
+            except OSError:
+                pass
+            os.close(fd)
+        self.grabbed = []
+
+    def lid_closed(self):
+        buf = array.array("B", [0] * 8)
+        try:
+            fcntl.ioctl(self.buttons_fd, ioc_gsw(len(buf)), buf, True)
+        except OSError:
+            return False
+        return bool(buf[SW_LID // 8] & (1 << (SW_LID % 8)))
+
+    # --- state ---------------------------------------------------------------
+    def lock(self, why):
+        if self.locked:
+            return
+        log(f"lock ({why})")
+        self.locked, self.locked_at = True, time.monotonic()
+        self.wlr_randr("--off")
+        self.grab_input()
+
+    def unlock(self, why):
+        if not self.locked:
+            return
+        log(f"unlock ({why})")
+        self.release_input()
+        conf = read_defaults()
+        self.wlr_randr("--on", "--transform", "90", "--scale", conf["WRITERDECK_SCALE"])
+        self.locked = False
+
+    def suspend(self):
+        log("suspend")
+        before = time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
+        subprocess.run(["systemctl", "suspend"], check=False)
+        # systemctl returns before the system sleeps: wait until boottime has
+        # jumped ahead of monotonic, i.e. we've been through a suspend.
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            if time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic() - before > 1:
+                break
+            time.sleep(0.2)
+        log("resumed")
+        # The key press that woke us may still arrive: don't let it re-lock.
+        self.ignore_power_until = time.monotonic() + 1.5
+        if self.lid_closed():
+            self.locked_at = time.monotonic()   # woken with the cover shut: stay locked
+        else:
+            self.unlock("resume")
+
+    def handle(self, etype, code, value):
+        if etype == EV_KEY and code == KEY_POWER and value == 1:
+            if time.monotonic() < self.ignore_power_until:
+                return
+            if self.locked:
+                self.unlock("button")
+            else:
+                self.lock("button")
+        elif etype == EV_SW and code == SW_LID:
+            if value:
+                self.lock("cover closed")
+            else:
+                self.unlock("cover opened")
+
+
+def main():
+    path = find_buttons()
+    if not path:
+        log("cros_ec_buttons not found")
+        return 1
+    fd = os.open(path, os.O_RDONLY)
+    lk = Lock(fd)
+    log(f"watching {path}")
+    while True:
+        timeout = None
+        if lk.locked:
+            delay = int(read_defaults().get("WRITERDECK_LOCK_SUSPEND", "300") or 0)
+            if delay > 0:
+                timeout = max(0.0, lk.locked_at + delay - time.monotonic())
+        ready, _, _ = select.select([fd], [], [], timeout)
+        if not ready:
+            lk.suspend()
+            continue
+        data = os.read(fd, EVENT.size * 64)
+        for i in range(0, len(data) - EVENT.size + 1, EVENT.size):
+            _, _, etype, code, value = EVENT.unpack_from(data, i)
+            lk.handle(etype, code, value)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

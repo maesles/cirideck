@@ -51,7 +51,7 @@ if [ "$1" = configure ]; then
 	fi
 	# the kiosk on tty1 (takes effect next boot; an upgrade never restarts it
 	# under the writer's feet)
-	systemctl enable writerdeck-kiosk.service >/dev/null 2>&1 || true
+	systemctl enable writerdeck-kiosk.service writerdeck-lockd.service >/dev/null 2>&1 || true
 	if [ -d /run/systemd/system ]; then
 		systemctl daemon-reload || true
 		systemctl try-reload-or-restart ssh.service >/dev/null 2>&1 || true

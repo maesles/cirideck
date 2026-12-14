@@ -86,6 +86,12 @@ shell on tty1 instead: `sudo systemctl stop writerdeck-kiosk && sudo systemctl
 start getty@tty1` (`disable` it to keep it off across boots). tty2–6, the
 serial console and SSH always have a getty/login.
 
+The lock button and the keyboard cover lock the deck (`writerdeck-lockd`):
+screen off and keyboard/touch ignored; the button again or opening the cover
+unlocks. After `WRITERDECK_LOCK_SUSPEND` seconds locked (default 300, `0` =
+never, in `/etc/default/writerdeck`) it suspends to RAM; the button or opening
+the cover wakes it. Holding the button powers off cleanly.
+
 The first `apt install` pulls the packaged kernel and rewrites
 `/boot/grub/grub.cfg` for it. The old `/boot/Image-<kver>` kernel stays on disk
 as a fallback until you delete it.

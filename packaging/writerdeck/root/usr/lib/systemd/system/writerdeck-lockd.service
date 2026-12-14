@@ -1,0 +1,11 @@
+[Unit]
+Description=writerdeck lock button and cover (screen off, then suspend)
+After=writerdeck-kiosk.service
+
+[Service]
+ExecStart=/usr/sbin/writerdeck-lockd
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical.target
