@@ -92,6 +92,15 @@ Debian kernel boots with the payload's dtb, built from mainline 7.3.6 plus
 M.2 E-key nodes: `wlan_pmu`, `wifi-bt-connector`, …). Without that patch the
 MT7921 is never powered (`PCIe link down, detect.quiet`) and there's no `wlan0`.
 
+`patches/0003-mt8188-geralt-ciri-touchscreen.patch` (`ciri-full`
+`e92175322e0c`) likewise adds the Himax HX83102J touchscreen on SPI1 (`hid-himax`,
+firmware `himax_i2chid_100x.bin`). The touchscreen shares GPIO 25 (panel enable /
+display reset) with the panel, which this kernel routes through the shared-GPIO
+proxy. `build-kernel.sh` builds `CONFIG_GPIO_SHARED_PROXY` in: as a module it
+only loads from the rootfs, the panel probe defers, the display binds after
+the clk/genpd "unused" cleanup has switched off the display coreboot left on,
+and the system hangs. Anything else `ciri-full` adds to the ciri dts needs a
+payload patch the same way.
 Loading the `/boot` dtb with `kexec_load` instead doesn't work: it lacks the
 `/firmware/coreboot` node and the memory map coreboot fills in, so the system
 kernel comes up with no RAM.
@@ -106,7 +115,9 @@ kernel, so `make clean` is safe. Likewise `targets/u-root.mk` applies
 flag to u-root's `boot` (default 2 s instead of a fixed 10 s menu wait). After
 changing a u-root patch, `rm payloads/external/LinuxBoot/build/initramfs_u-root.cpio`
 so the initramfs is rebuilt. After changing the payload's dtb source, force
-the dtb to rebuild with `rm payloads/external/LinuxBoot/build/dtbs/stamp`. If the
+the dtb and the FIT image to rebuild with `rm payloads/external/LinuxBoot/build/dtbs/stamp
+payloads/external/LinuxBoot/build/Image`: coreboot's top-level make doesn't
+rebuild the payload while `build/Image` exists. If the
 tree has moved since the last build, `rm build/xcompile` (it caches the old
 toolchain path).
 

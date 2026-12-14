@@ -39,6 +39,11 @@ export ARCH=arm64
 export CROSS_COMPILE
 
 echo ">> configuring ..."
+# GPIO_SHARED_PROXY built in: the touchscreen and the panel share GPIO 25
+# (display reset / panel enable), which goes through the shared-GPIO proxy. As a
+# module (the default) it only loads from the rootfs, so the panel probe defers,
+# the display binds after clk/genpd "unused" cleanup has cut the clocks and power
+# domains coreboot left on for the splash, and the system hangs.
 make defconfig
 ./scripts/config \
   -e CONFIG_DRM_PANFROST \
@@ -76,6 +81,7 @@ make defconfig
   -e CONFIG_BACKLIGHT_PWM \
   -e CONFIG_PWM_MTK_DISP \
   -m CONFIG_HID_HIMAX \
+  -e CONFIG_GPIO_SHARED_PROXY \
   -e CONFIG_LOGO \
   -d CONFIG_LOGO_LINUX_MONO \
   -d CONFIG_LOGO_LINUX_VGA16 \

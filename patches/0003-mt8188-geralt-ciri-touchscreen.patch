@@ -1,0 +1,125 @@
+From e92175322e0cbe4ca9aadc73bd11259cb1380c70 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Micha=C5=82=20Kope=C4=87?= <michal@nozomi.space>
+Date: Sat, 3 Oct 2026 15:44:09 +0200
+Subject: [PATCH] arm64: dts: mediatek: mt8188-geralt-ciri: Add the touchscreen
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Ciri uses the touch function of its Himax HX83102J TDDI controller,
+connected over SPI1. It shares the analog supplies and the reset with
+the panel, so describe those and follow the panel for power sequencing.
+
+The controller has no flash; the firmware is loaded from a file that
+depends on the panel: himax_i2chid_1002.bin for the BOE panel and
+himax_i2chid_1003.bin for the IVO panel, as on ChromeOS.
+
+Signed-off-by: Michał Kopeć <michal@nozomi.space>
+---
+ .../dts/mediatek/mt8188-geralt-ciri-sku1.dts  |  4 +++
+ .../dts/mediatek/mt8188-geralt-ciri-sku3.dts  |  4 +++
+ .../dts/mediatek/mt8188-geralt-ciri-sku5.dts  |  4 +++
+ .../dts/mediatek/mt8188-geralt-ciri-sku7.dts  |  4 +++
+ .../boot/dts/mediatek/mt8188-geralt-ciri.dtsi | 33 +++++++++++++++++++
+ 5 files changed, 49 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku1.dts b/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku1.dts
+index ef5ea9d12b1d..6377354440d6 100644
+--- a/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku1.dts
++++ b/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku1.dts
+@@ -57,3 +57,7 @@ codec {
+ 		};
+ 	};
+ };
++
++&touchscreen {
++	firmware-name = "himax_i2chid_1003.bin";
++};
+diff --git a/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku3.dts b/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku3.dts
+index 524f7f0064c1..2a51c610758f 100644
+--- a/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku3.dts
++++ b/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku3.dts
+@@ -30,3 +30,7 @@ &sound {
+ 		"Left Spk", "Front Left BE_OUT",
+ 		"Right Spk", "Front Right BE_OUT";
+ };
++
++&touchscreen {
++	firmware-name = "himax_i2chid_1003.bin";
++};
+diff --git a/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku5.dts b/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku5.dts
+index bf87201ccf27..8fb0036aa14d 100644
+--- a/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku5.dts
++++ b/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku5.dts
+@@ -70,3 +70,7 @@ codec {
+ 		};
+ 	};
+ };
++
++&touchscreen {
++	firmware-name = "himax_i2chid_1003.bin";
++};
+diff --git a/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku7.dts b/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku7.dts
+index 825015b452d5..2bd178116423 100644
+--- a/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku7.dts
++++ b/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku7.dts
+@@ -46,3 +46,7 @@ codec {
+ 		};
+ 	};
+ };
++
++&touchscreen {
++	firmware-name = "himax_i2chid_1003.bin";
++};
+diff --git a/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri.dtsi b/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri.dtsi
+index 6815c435a57e..e611fb73ddb0 100644
+--- a/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri.dtsi
+@@ -121,6 +121,27 @@ codec {
+ 	};
+ };
+ 
++&spi1 {
++	#address-cells = <1>;
++	#size-cells = <0>;
++
++	touchscreen: touchscreen@0 {
++		compatible = "himax,hx83102j";
++		reg = <0>;
++		spi-max-frequency = <12500000>;
++		interrupts-extended = <&pio 143 IRQ_TYPE_LEVEL_LOW>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&touchscreen_pins>;
++		reset-gpios = <&pio 5 GPIO_ACTIVE_LOW>;
++		display-reset-gpios = <&pio 25 GPIO_ACTIVE_LOW>;
++		vccd-supply = <&mt6359_vm18_ldo_reg>;
++		vsp-supply = <&ppvar_mipi_disp_avdd>;
++		vsn-supply = <&ppvar_mipi_disp_avee>;
++		panel = <&dsi_panel>;
++		firmware-name = "himax_i2chid_1002.bin";
++	};
++};
++
+ &pio {
+ 	gpio-line-names =
+ 		"GSC_AP_INT_ODL",
+@@ -313,4 +334,16 @@ pins-en-spkr {
+ 			pinmux = <PINMUX_GPIO111__FUNC_B_GPIO111>;
+ 		};
+ 	};
++
++	touchscreen_pins: touchscreen-pins {
++		pins-int-odl {
++			pinmux = <PINMUX_GPIO143__FUNC_B_GPIO143>;
++			input-enable;
++		};
++
++		pins-rst-l {
++			pinmux = <PINMUX_GPIO5__FUNC_B_GPIO5>;
++			output-high;
++		};
++	};
+ };
+-- 
+2.56.1
+
