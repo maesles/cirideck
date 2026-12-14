@@ -1,3 +1,40 @@
+diff --git a/payloads/external/LinuxBoot/Kconfig b/payloads/external/LinuxBoot/Kconfig
+index 0802cfeefd..bf201226b3 100644
+--- a/payloads/external/LinuxBoot/Kconfig
++++ b/payloads/external/LinuxBoot/Kconfig
+@@ -342,11 +342,19 @@ config LINUXBOOT_INITRAMFS_COMPRESSION_XZ
+ 	bool "xz compression"
+ 	depends on LINUXBOOT_BUILD_INITRAMFS
+ 
++config LINUXBOOT_INITRAMFS_COMPRESSION_ZSTD
++	bool "zstd compression"
++	depends on LINUXBOOT_BUILD_INITRAMFS
++	help
++	  Slightly larger than xz, but the kernel unpacks it several times
++	  faster (needs CONFIG_RD_ZSTD in the LinuxBoot kernel).
++
+ endchoice
+ 
+ config LINUXBOOT_INITRAMFS_SUFFIX
+ 	string
+ 	default "" if LINUXBOOT_INITRAMFS_COMPRESSION_NONE
+ 	default ".xz" if LINUXBOOT_INITRAMFS_COMPRESSION_XZ
++	default ".zst" if LINUXBOOT_INITRAMFS_COMPRESSION_ZSTD
+ 
+ endif #PAYLOAD_LINUXBOOT
+diff --git a/payloads/external/LinuxBoot/Makefile b/payloads/external/LinuxBoot/Makefile
+index 4df0e3e8d5..8f7805d7ae 100644
+--- a/payloads/external/LinuxBoot/Makefile
++++ b/payloads/external/LinuxBoot/Makefile
+@@ -75,6 +75,8 @@ endif
+ build/initramfs: build/initramfs_u-root.cpio $(DOTCONFIG) | build/
+ ifeq ($(CONFIG_LINUXBOOT_INITRAMFS_COMPRESSION_XZ),y)
+ 	xz --stdout --keep --force --check=crc32 --lzma2=dict=1MiB $< > $@
++else ifeq ($(CONFIG_LINUXBOOT_INITRAMFS_COMPRESSION_ZSTD),y)
++	zstd -19 --stdout --force -q $< > $@
+ else
+ 	cp $< $@
+ endif
 diff --git a/payloads/external/LinuxBoot/arm64/defconfig b/payloads/external/LinuxBoot/arm64/defconfig
 index ffb670242e..9637d7e49f 100644
 --- a/payloads/external/LinuxBoot/arm64/defconfig
@@ -176,6 +213,18 @@ index e59159683c..c7becf1732 100644
  
  $(uroot_build)/u-root: | $(uroot_build)
  	cd $(uroot_build); \
+diff --git a/payloads/external/Makefile.mk b/payloads/external/Makefile.mk
+index ba8c2f6e54..bce3366cff 100644
+--- a/payloads/external/Makefile.mk
++++ b/payloads/external/Makefile.mk
+@@ -451,6 +451,7 @@ payloads/external/LinuxBoot/build/Image payloads/external/LinuxBoot/build/initra
+ 		CONFIG_LINUXBOOT_BUILD_INITRAMFS=$(CONFIG_LINUXBOOT_BUILD_INITRAMFS) \
+ 		CONFIG_LINUXBOOT_INITRAMFS_PATH=$(CONFIG_LINUXBOOT_INITRAMFS_PATH) \
+ 		CONFIG_LINUXBOOT_INITRAMFS_COMPRESSION_XZ=$(CONFIG_LINUXBOOT_INITRAMFS_COMPRESSION_XZ) \
++		CONFIG_LINUXBOOT_INITRAMFS_COMPRESSION_ZSTD=$(CONFIG_LINUXBOOT_INITRAMFS_COMPRESSION_ZSTD) \
+ 		CONFIG_LINUXBOOT_COMPILE_KERNEL=$(CONFIG_LINUXBOOT_COMPILE_KERNEL) \
+ 		CONFIG_LINUXBOOT_KERNEL_PATH=$(CONFIG_LINUXBOOT_KERNEL_PATH) \
+ 		CONFIG_LINUXBOOT_KERNEL_VERSION=$(CONFIG_LINUXBOOT_KERNEL_VERSION) \
 diff --git a/src/lib/fit_payload.c b/src/lib/fit_payload.c
 index ba1b4f23c1..9f17de706b 100644
 --- a/src/lib/fit_payload.c

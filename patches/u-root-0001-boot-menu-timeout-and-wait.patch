@@ -1,0 +1,111 @@
+From: writerdeck <writerdeck@localhost>
+Subject: [PATCH] cmds/boot: menu -timeout (default 2s), -wait for boot devices
+
+The menu waited a fixed 10s for input before booting the default entry,
+half of the payload stage on the Duet 11. Make it a flag and default to
+2s: still long enough to break into the menu over serial.
+
+boot also scanned block devices once, straight away. With a fast initramfs
+unpack init gets there before the eMMC has finished probing, finds no OS
+image and drops to the shell. Rescan every 100ms until an image shows up,
+for up to -wait (default 10s).
+
+---
+diff --git a/cmds/boot/boot/boot_linux.go b/cmds/boot/boot/boot_linux.go
+index 94ed29818..aee69a295 100644
+--- a/cmds/boot/boot/boot_linux.go
++++ b/cmds/boot/boot/boot_linux.go
+@@ -36,6 +36,7 @@ import (
+ 	"flag"
+ 	"log"
+ 	"strings"
++	"time"
+ 
+ 	"github.com/u-root/u-root/pkg/boot"
+ 	"github.com/u-root/u-root/pkg/boot/bootcmd"
+@@ -56,6 +57,8 @@ var (
+ 	reuseCmdlineItem  = flag.String("reuse", "console", "comma separated list of kernel params value to reuse from current kernel (default to console)")
+ 	appendCmdline     = flag.String("append", "", "Additional kernel params")
+ 	blockList         = flag.String("block", "", "comma separated list of pci vendor and device ids to ignore (format vendor:device). E.g. 0x8086:0x1234,0x8086:0xabcd")
++	menuTimeout       = flag.Duration("timeout", 2*time.Second, "how long the boot menu waits for input before booting the default entry")
++	waitDevices       = flag.Duration("wait", 10*time.Second, "how long to keep rescanning block devices until a bootable OS image shows up")
+ )
+ 
+ // updateBootCmdline get the kernel command line parameters and filter it:
+@@ -72,32 +75,47 @@ func main() {
+ 	if *verbose {
+ 		block.Debug = log.Printf
+ 	}
+-	blockDevs, err := block.GetBlockDevices()
+-	if err != nil {
+-		log.Fatal("No available block devices to boot from")
++	l := ulog.Null
++	if *verbose {
++		l = ulog.Log
+ 	}
+ 
+-	// Try to only boot from "good" block devices.
+-	blockDevs = blockDevs.FilterZeroSize()
+-
+-	// Parse and filter blocklist
+-	if *blockList != "" {
+-		blockDevs, err = blockDevs.FilterBlockPCIString(*blockList)
++	// The storage driver may still be probing when init runs boot (a fast
++	// initramfs unpack makes this likely), so rescan until an OS image shows
++	// up or -wait runs out.
++	var (
++		images    []boot.OSImage
++		mountPool *mount.Pool
++	)
++	deadline := time.Now().Add(*waitDevices)
++	for {
++		blockDevs, err := block.GetBlockDevices()
+ 		if err != nil {
+-			log.Fatal(err)
++			log.Fatal("No available block devices to boot from")
+ 		}
+-	}
+ 
+-	log.Printf("Booting from the following block devices: %v", blockDevs)
++		// Try to only boot from "good" block devices.
++		blockDevs = blockDevs.FilterZeroSize()
+ 
+-	l := ulog.Null
+-	if *verbose {
+-		l = ulog.Log
+-	}
+-	mountPool := &mount.Pool{}
+-	images, err := localboot.Localboot(l, blockDevs, mountPool)
+-	if err != nil {
+-		log.Fatal(err)
++		// Parse and filter blocklist
++		if *blockList != "" {
++			blockDevs, err = blockDevs.FilterBlockPCIString(*blockList)
++			if err != nil {
++				log.Fatal(err)
++			}
++		}
++
++		mountPool = &mount.Pool{}
++		images, err = localboot.Localboot(l, blockDevs, mountPool)
++		if err != nil {
++			log.Fatal(err)
++		}
++		if len(images) > 0 || time.Now().After(deadline) {
++			log.Printf("Booting from the following block devices: %v", blockDevs)
++			break
++		}
++		_ = mountPool.UnmountAll(0)
++		time.Sleep(100 * time.Millisecond)
+ 	}
+ 	// Make changes to the kernel command line based on our cmdline.
+ 	boot.ApplyLinuxModifiers(images, cmdlineModifier)
+@@ -106,6 +124,8 @@ func main() {
+ 	menuEntries = append(menuEntries, menu.Reboot{})
+ 	menuEntries = append(menuEntries, menu.StartShell{})
+ 
++	menu.SetInitialTimeout(*menuTimeout)
++
+ 	// Boot does not return.
+ 	bootcmd.ShowMenuAndBoot(menuEntries, mountPool, *noLoad, *noExec)
+ }

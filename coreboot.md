@@ -111,8 +111,10 @@ The payload kernel source, the WiFi dtb patch applied to it and the vendored
 u-root live under `payloads/external/LinuxBoot/build/` (git-ignored).
 `targets/linux.mk` re-applies `patches/0*-*.patch` whenever it re-extracts the
 kernel, so `make clean` is safe. Likewise `targets/u-root.mk` applies
-`patches/u-root-*.patch` to a fresh u-root clone; the one there adds a `-timeout`
-flag to u-root's `boot` (default 2 s instead of a fixed 10 s menu wait). After
+`patches/u-root-*.patch` to a fresh u-root clone; the one there gives u-root's
+`boot` a `-timeout` flag (default 2 s instead of a fixed 10 s menu wait) and a
+`-wait` flag (rescan block devices for up to 10 s: with the fast zstd initramfs,
+init otherwise gets there before the eMMC has probed and drops to the shell). After
 changing a u-root patch, `rm payloads/external/LinuxBoot/build/initramfs_u-root.cpio`
 so the initramfs is rebuilt. After changing the payload's dtb source, force
 the dtb and the FIT image to rebuild with `rm payloads/external/LinuxBoot/build/dtbs/stamp
@@ -120,6 +122,12 @@ payloads/external/LinuxBoot/build/Image`: coreboot's top-level make doesn't
 rebuild the payload while `build/Image` exists. If the
 tree has moved since the last build, `rm build/xcompile` (it caches the old
 toolchain path).
+
+The payload is kept lean for boot time: `defconfig-mediatek` builds only the
+MT8188 clock/pinctrl drivers and what the payload needs (eMMC, USB storage,
+ext4/vfat, the EC, kexec), and the u-root initramfs is zstd-compressed (a local
+`LINUXBOOT_INITRAMFS_COMPRESSION_ZSTD` option; needs `zstd` in the build
+container): unpacking the xz one took ~0.9 s of the payload kernel's 1.7 s.
 
 The serial console runs at log level 4 (warnings) to keep it from slowing the
 boot: at 115200 baud, level 7 output alone added over a second. The full debug
