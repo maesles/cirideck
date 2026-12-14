@@ -8,7 +8,8 @@
   never driven → MT7921 unpowered → `PCIe link down, detect.quiet`, `-110`.
 - **Fix:** patch the payload dtb with the WiFi nodes (`patches/0001-…-m2-e-key.patch`)
   + build the system kernel's `PCIE_MEDIATEK_GEN3`/`PHY_MTK_PCIE`/
-  `POWER_SEQUENCING_PCIE_M2` `=y`. See `SESSION-NOTES-2026-11-29-wifi.md`.
+  `POWER_SEQUENCING_PCIE_M2` `=y`. See `coreboot.md` ("The device tree the system
+  kernel gets").
 
 ## Initramfs "invalid magic" warning
 

@@ -14,7 +14,7 @@
 # On the device, writerdeck's /etc/kernel/postinst.d/zz-u-root-grub regenerates
 # the u-root /boot/grub/grub.cfg on install.
 #
-# Requires (in the kernel-build-deb / cb-root container): dpkg-dev debhelper
+# Requires (in a Debian build container): dpkg-dev debhelper
 # plus the usual aarch64 toolchain + build deps.
 set -euo pipefail
 
