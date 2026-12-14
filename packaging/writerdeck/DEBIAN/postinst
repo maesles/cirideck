@@ -1,7 +1,38 @@
 #!/bin/sh
 set -e
 
+WRITER_USER=writer
+
 if [ "$1" = configure ]; then
+	# the unprivileged kiosk user that tty1 autologs into; admin via sudo.
+	# Created with a locked password — the image build sets one, on an
+	# upgraded device run `passwd writer` as root.
+	if ! getent passwd "$WRITER_USER" >/dev/null; then
+		useradd --create-home --shell /bin/bash --comment "writerdeck" "$WRITER_USER"
+	fi
+	for g in sudo video input render audio netdev; do
+		if getent group "$g" >/dev/null; then
+			usermod -aG "$g" "$WRITER_USER"
+		fi
+	done
+
+	# neovim as the default editor/vi, unless someone picked one by hand
+	for alt in editor vi; do
+		if [ -x /usr/bin/nvim ] && update-alternatives --query "$alt" 2>/dev/null | grep -q '^Status: auto'; then
+			update-alternatives --set "$alt" /usr/bin/nvim >/dev/null || true
+		fi
+	done
+
+	# default locale en_US.UTF-8, unless one is already configured
+	if ! grep -qs '^LANG=' /etc/default/locale; then
+		if ! locale -a 2>/dev/null | grep -qix 'en_US\.utf-\?8'; then
+			sed -i 's/^# *\(en_US\.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+			grep -q '^en_US\.UTF-8 UTF-8' /etc/locale.gen || echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
+			locale-gen
+		fi
+		update-locale LANG=en_US.UTF-8
+	fi
+
 	# escape hatches: getty on tty2-6 (VT) and ttyS0 (serial via SuzyQable)
 	if [ -z "$2" ]; then
 		for t in 2 3 4 5 6; do

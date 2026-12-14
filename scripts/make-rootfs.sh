@@ -7,7 +7,7 @@ set -euo pipefail
 #   2. install the `writerdeck` package from the local apt repo ($APT_REPO_DIR,
 #      built by publish-repo.sh) — it pulls in the kernel, ciri-support, the
 #      kiosk, NetworkManager, firmware, and the apt source for future updates
-#   3. image-only config (root password, hostname, resolv.conf)
+#   3. image-only config (writer password, locked root, hostname, resolv.conf)
 #
 # The local repo is mounted into the chroot as a signed file: source only for
 # the install, so the finished rootfs points at the public https repo ($APT_URL).
@@ -139,7 +139,10 @@ done
   cp -a "$ROOTFS_DIR/lib/firmware/mediatek/mt8188/scp-dual.img" "$FW_CACHE/mediatek/mt8188/" || true
 
 # ---- 3. image-only config ----
-chroot "$ROOTFS_DIR" sh -c 'echo "root:root" | chpasswd'
+# log in as writer/writer (the writerdeck postinst creates the user); root has
+# no password, so admin goes through sudo
+chroot "$ROOTFS_DIR" sh -c 'echo "writer:writer" | chpasswd'
+chroot "$ROOTFS_DIR" passwd -l root
 echo "ciri" > "$ROOTFS_DIR/etc/hostname"
 
 echo "done -> $ROOTFS_DIR"

@@ -57,9 +57,10 @@ make image            # sudo; WITH_OBSIDIAN=1 to bundle the Obsidian AppImage
 make flash            # sudo; writes ciri-debian.img to a USB stick
 ```
 
-On the Duet: boot the stick (Ctrl+U), log in as root/root, run
-`writerdeck-install-emmc` (`--yes` to skip the prompt), then flash coreboot
-(see `first-flash.md`). Change the root password.
+On the Duet: boot the stick (Ctrl+U), log in as writer/writer (tty1 autologs
+in as `writer`; root's password is locked, use `sudo`), run
+`sudo writerdeck-install-emmc` (`--yes` to skip the prompt), then flash coreboot
+(see `first-flash.md`). Change the writer password.
 
 ## Moving an existing device onto apt
 
