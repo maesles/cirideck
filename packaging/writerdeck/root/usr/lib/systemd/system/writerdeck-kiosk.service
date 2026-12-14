@@ -1,16 +1,18 @@
 [Unit]
 Description=writerdeck kiosk (cage + the writing app) on tty1
-# Takes tty1 from the getty, like a display manager. Unlike a getty login it
-# isn't ordered after systemd-user-sessions (and so network.target): the kiosk
-# doesn't wait for NetworkManager. Its PAM stack skips pam_nologin for the same
-# reason.
-After=systemd-logind.service dbus.service plymouth-start.service getty@tty1.service
-Wants=systemd-logind.service dbus.service
-Conflicts=getty@tty1.service
+# Takes tty1 from the getty, like a display manager, but as early as possible:
+# no default dependencies (so not after sysinit/basic.target, dbus or logind).
+# cage gets the display and input devices from seatd instead of a logind
+# session; NetworkManager access for the writer comes from a polkit rule for
+# the netdev group (/etc/polkit-1/rules.d/50-writerdeck-netdev.rules).
+DefaultDependencies=no
+Wants=seatd.service
+After=seatd.service local-fs.target
+Conflicts=getty@tty1.service shutdown.target
+Before=shutdown.target
 
 [Service]
 User=writer
-PAMName=writerdeck-kiosk
 WorkingDirectory=~
 TTYPath=/dev/tty1
 TTYReset=yes
@@ -20,13 +22,24 @@ StandardOutput=journal
 StandardError=journal
 UtmpIdentifier=tty1
 UtmpMode=user
-Environment=XDG_SESSION_TYPE=wayland
+RuntimeDirectory=writerdeck
+RuntimeDirectoryMode=0700
+Environment=XDG_RUNTIME_DIR=/run/writerdeck XDG_SESSION_TYPE=wayland LIBSEAT_BACKEND=seatd
 # Plymouth holds the display: hand it over, leaving the splash on screen until
-# cage draws (as root: "+").
+# cage draws (as root: "+"). The kiosk isn't ordered after plymouth-start.service
+# (that waits for the udev coldplug); the marker makes plymouth-start skip, so it
+# can't restart the splash under cage (plymouth-start.service.d/writerdeck.conf).
+ExecStartPre=+/bin/touch /run/writerdeck-kiosk.started
 ExecStartPre=+-/usr/bin/plymouth quit --retain-splash
+# Starting before the udev coldplug, the DRM nodes may still have the kernel's
+# root-only permissions (EGL then fails and wlroots falls back to software
+# rendering): have udev process just the drm subsystem now and wait for it.
+ExecStartPre=+-/bin/sh -c 'udevadm trigger --action=add --subsystem-match=drm && udevadm wait --timeout=2 /dev/dri/card*[0-9] /dev/dri/renderD*'
+# seatd is Type=simple: wait (up to 2 s) for its socket.
+ExecStartPre=/bin/sh -c 'i=0; while [ ! -S /run/seatd.sock ] && [ $i -lt 100 ]; do sleep 0.02; i=$((i+1)); done'
 ExecStart=/usr/bin/cage -s -- /usr/bin/writerdeck
 Restart=always
-RestartSec=2
+RestartSec=1
 
 [Install]
 WantedBy=graphical.target

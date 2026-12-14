@@ -2,8 +2,9 @@
 set -e
 
 # The kiosk is writerdeck-kiosk.service now, not a tty1 autologin + profile.d
-# hook: remove those conffiles on upgrade (also in postinst/postrm).
+# hook (and its PAM file, now seatd): remove those conffiles on upgrade (also in postinst/postrm).
 dpkg-maintscript-helper rm_conffile /etc/profile.d/writerdeck-kiosk.sh 0~202612160000 -- "$@"
 dpkg-maintscript-helper rm_conffile /etc/systemd/system/getty@tty1.service.d/autologin.conf 0~202612160000 -- "$@"
+dpkg-maintscript-helper rm_conffile /etc/pam.d/writerdeck-kiosk 0~202612160000 -- "$@"
 
 exit 0

@@ -3,6 +3,7 @@ set -e
 
 dpkg-maintscript-helper rm_conffile /etc/profile.d/writerdeck-kiosk.sh 0~202612160000 -- "$@"
 dpkg-maintscript-helper rm_conffile /etc/systemd/system/getty@tty1.service.d/autologin.conf 0~202612160000 -- "$@"
+dpkg-maintscript-helper rm_conffile /etc/pam.d/writerdeck-kiosk 0~202612160000 -- "$@"
 
 WRITER_USER=writer
 

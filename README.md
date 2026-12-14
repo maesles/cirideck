@@ -79,7 +79,9 @@ rm -f /usr/local/bin/writerdeck /usr/local/bin/writerdeck-shell
 # (the kiosk now runs as writerdeck-kiosk.service)
 ```
 
-The kiosk is `writerdeck-kiosk.service` (cage on tty1, as `writer`). To get a
+The kiosk is `writerdeck-kiosk.service` (cage on tty1, as `writer`), started
+early in boot with seat access from `seatd` rather than a logind session;
+`writer` manages networking through a polkit rule for the `netdev` group. To get a
 shell on tty1 instead: `sudo systemctl stop writerdeck-kiosk && sudo systemctl
 start getty@tty1` (`disable` it to keep it off across boots). tty2–6, the
 serial console and SSH always have a getty/login.

@@ -1,0 +1,9 @@
+// writerdeck: the kiosk runs without a logind session (it uses seatd), and
+// NetworkManager's own rule only grants netdev users access from an active
+// local session. Let the netdev group (the writer user) manage networking.
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 &&
+        subject.isInGroup("netdev")) {
+        return polkit.Result.YES;
+    }
+});
