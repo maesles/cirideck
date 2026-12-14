@@ -1,0 +1,32 @@
+[Unit]
+Description=writerdeck kiosk (cage + the writing app) on tty1
+# Takes tty1 from the getty, like a display manager. Unlike a getty login it
+# isn't ordered after systemd-user-sessions (and so network.target): the kiosk
+# doesn't wait for NetworkManager. Its PAM stack skips pam_nologin for the same
+# reason.
+After=systemd-logind.service dbus.service plymouth-start.service getty@tty1.service
+Wants=systemd-logind.service dbus.service
+Conflicts=getty@tty1.service
+
+[Service]
+User=writer
+PAMName=writerdeck-kiosk
+WorkingDirectory=~
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland
+# Plymouth holds the display: hand it over, leaving the splash on screen until
+# cage draws (as root: "+").
+ExecStartPre=+-/usr/bin/plymouth quit --retain-splash
+ExecStart=/usr/bin/cage -s -- /usr/bin/writerdeck
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical.target

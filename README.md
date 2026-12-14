@@ -10,7 +10,7 @@ after install the device updates with plain `apt update && apt upgrade`.
 
 | package | what |
 |---|---|
-| `writerdeck` | kiosk launcher, tty1 autologin, getty/ssh escape hatches, u-root kernel hook, `writerdeck-install-emmc` |
+| `writerdeck` | kiosk (`writerdeck-kiosk.service` on tty1), boot splash, getty/ssh escape hatches, u-root kernel hook, `writerdeck-install-emmc` |
 | `writerdeck-archive-keyring` | repo signing key + `/etc/apt/sources.list.d/writerdeck.sources` |
 | `linux-image-ciri` | metapackage → newest `linux-image-<kver>` (mkopec/linux `ciri-full`) |
 | `ciri-support` | mkopec/ciri-mainline, republished |
@@ -76,8 +76,13 @@ EOF
 apt update && apt install writerdeck
 rm -f /usr/local/bin/writerdeck /usr/local/bin/writerdeck-shell
 # then delete the writerdeck block appended to /root/.profile
-# (the kiosk now starts from /etc/profile.d/writerdeck-kiosk.sh)
+# (the kiosk now runs as writerdeck-kiosk.service)
 ```
+
+The kiosk is `writerdeck-kiosk.service` (cage on tty1, as `writer`). To get a
+shell on tty1 instead: `sudo systemctl stop writerdeck-kiosk && sudo systemctl
+start getty@tty1` (`disable` it to keep it off across boots). tty2–6, the
+serial console and SSH always have a getty/login.
 
 The first `apt install` pulls the packaged kernel and rewrites
 `/boot/grub/grub.cfg` for it. The old `/boot/Image-<kver>` kernel stays on disk

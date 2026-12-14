@@ -1,0 +1,5 @@
+# writerdeck kiosk session (writerdeck-kiosk.service, PAMName=): account checks
+# and a logind session on tty1/seat0 (pam_systemd, via common-session). No
+# pam_nologin, so the kiosk can start before systemd-user-sessions.
+account  include  common-account
+session  include  common-session

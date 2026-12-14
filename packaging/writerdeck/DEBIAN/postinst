@@ -1,10 +1,13 @@
 #!/bin/sh
 set -e
 
+dpkg-maintscript-helper rm_conffile /etc/profile.d/writerdeck-kiosk.sh 0~202612160000 -- "$@"
+dpkg-maintscript-helper rm_conffile /etc/systemd/system/getty@tty1.service.d/autologin.conf 0~202612160000 -- "$@"
+
 WRITER_USER=writer
 
 if [ "$1" = configure ]; then
-	# the unprivileged kiosk user that tty1 autologs into; admin via sudo.
+	# the unprivileged user the kiosk (writerdeck-kiosk.service) runs as; admin via sudo.
 	# Created with a locked password — the image build sets one, on an
 	# upgraded device run `passwd writer` as root.
 	if ! getent passwd "$WRITER_USER" >/dev/null; then
@@ -45,24 +48,29 @@ if [ "$1" = configure ]; then
 		done
 		systemctl enable serial-getty@ttyS0.service ssh.service systemd-timesyncd.service >/dev/null 2>&1 || true
 	fi
+	# the kiosk on tty1 (takes effect next boot; an upgrade never restarts it
+	# under the writer's feet)
+	systemctl enable writerdeck-kiosk.service >/dev/null 2>&1 || true
 	if [ -d /run/systemd/system ]; then
 		systemctl daemon-reload || true
 		systemctl try-reload-or-restart ssh.service >/dev/null 2>&1 || true
 	fi
 
-	# cirideck boot splash. Plymouth runs from the initramfs, so the initrd
-	# needs rebuilding whenever the theme is first selected or its files change.
+	# cirideck boot splash and the small lz4 initramfs. Plymouth runs from the
+	# initramfs, so the initrd needs rebuilding whenever the theme is first
+	# selected, or the theme or writerdeck's initramfs config/hook change.
 	REBUILD_INITRD=
 	[ -z "$2" ] && REBUILD_INITRD=1
 	THEME_DIR=/usr/share/plymouth/themes/cirideck
-	THEME_SUM=/var/lib/writerdeck/plymouth-theme.sum
+	THEME_SUM=/var/lib/writerdeck/initramfs-inputs.sum
 	if command -v plymouth-set-default-theme >/dev/null; then
 		if [ "$(plymouth-set-default-theme 2>/dev/null)" != cirideck ]; then
 			plymouth-set-default-theme cirideck
 			REBUILD_INITRD=1
 		fi
 		mkdir -p "${THEME_SUM%/*}"
-		sum="$(cat "$THEME_DIR"/* | md5sum)"
+		sum="$(cat "$THEME_DIR"/* /etc/initramfs-tools/conf.d/writerdeck \
+			/usr/share/initramfs-tools/hooks/writerdeck 2>/dev/null | md5sum)"
 		if [ "$sum" != "$(cat "$THEME_SUM" 2>/dev/null)" ]; then
 			echo "$sum" > "$THEME_SUM"
 			REBUILD_INITRD=1

@@ -1,0 +1,6 @@
+# writerdeck: the kernel has the eMMC, ext4 and display drivers built in, so the
+# initramfs needs next to no modules (the writerdeck hook adds the touchscreen
+# driver). A small lz4 initramfs is quicker for u-root to read and the kernel to
+# unpack than the default MODULES=most + zstd (~23 MB).
+MODULES=list
+COMPRESS=lz4

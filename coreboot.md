@@ -110,6 +110,11 @@ the dtb to rebuild with `rm payloads/external/LinuxBoot/build/dtbs/stamp`. If th
 tree has moved since the last build, `rm build/xcompile` (it caches the old
 toolchain path).
 
+The serial console runs at log level 4 (warnings) to keep it from slowing the
+boot: at 115200 baud, level 7 output alone added over a second. The full debug
+log is still kept in CBMEM: `cbmem -c` (and `cbmem -t` for stage timestamps)
+from Debian's `coreboot-utils`, or u-root's `cbmem`.
+
 Then write this device's RO_VPD into the ROM before flashing (see below):
 
 ```sh
