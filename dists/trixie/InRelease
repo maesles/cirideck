@@ -5,7 +5,7 @@ Origin: writerdeck
 Label: writerdeck
 Suite: trixie
 Codename: trixie
-Date: Mon, 14 Dec 2026 19:51:56 UTC
+Date: Mon, 14 Dec 2026 19:56:15 UTC
 Architectures: arm64
 Components: main
 Description: writerdeck packages for the Lenovo Duet 11 (ciri)
@@ -23,8 +23,8 @@ SHA256:
  51578f66e577ee783325662d988b59adbd8393e7a2ad709b7db6014e3023f017 152 main/binary-arm64/Release
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQSxrgnRECcPHN7In2KJZND+IAtS0AUCayBI3AAKCRCJZND+IAtS
-0DfIAQDTD+oHXm2jSysReOlxxmGWnnQQLWC1QC4mk3jHdtAp6wD/RmNi/meLGvzx
-mQBrIn9M1gB+37gRdXovCoyv965ngAk=
-=Kkze
+iHUEARYKAB0WIQSxrgnRECcPHN7In2KJZND+IAtS0AUCayBJ3wAKCRCJZND+IAtS
+0BILAP9O7co2WnLCznEnbnYGq3bdFqOTsBfNnRs3KjKbUbp5UAD/SNuyPRG4L77t
+TgWwz1HqKBGxQBGkbdKaOS1bEoTJGwk=
+=Kgxr
 -----END PGP SIGNATURE-----
