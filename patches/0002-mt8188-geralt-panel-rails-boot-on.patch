@@ -1,0 +1,53 @@
+From: writerdeck <writerdeck@localhost>
+Subject: [PATCH] arm64: dts: mediatek: mt8188-geralt: keep panel rails on from firmware
+
+coreboot switches the MIPI panel's AVDD/AVEE rails on and initialises the
+panel to show its boot splash. Two things in the dts cut those rails as
+soon as the (display-driver-less) LinuxBoot payload kernel probes the
+fixed regulators, so the panel loses its init state and goes blank with
+the backlight still lit:
+
+- the enable pins' pinctrl states carry output-low, which pinctrl applies
+  right before the regulator probes;
+- without regulator-boot-on, the fixed-regulator driver requests the
+  enable GPIOs low.
+
+Drop output-low (the regulator driver owns the pin direction) and mark
+both rails regulator-boot-on.
+
+---
+diff --git a/arch/arm64/boot/dts/mediatek/mt8188-geralt.dtsi b/arch/arm64/boot/dts/mediatek/mt8188-geralt.dtsi
+index 0822caa..d7fb0b5 100644
+--- a/arch/arm64/boot/dts/mediatek/mt8188-geralt.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt8188-geralt.dtsi
+@@ -144,6 +144,7 @@
+ 	ppvar_mipi_disp_avdd: regulator-ppvar-mipi-disp-avdd {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "ppvar_mipi_disp_avdd";
++		regulator-boot-on;
+ 		enable-active-high;
+ 		gpio = <&pio 3 GPIO_ACTIVE_HIGH>;
+ 		pinctrl-names = "default";
+@@ -154,6 +155,7 @@
+ 	ppvar_mipi_disp_avee: regulator-ppvar-mipi-disp-avee {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "ppvar_mipi_disp_avee";
++		regulator-boot-on;
+ 		regulator-enable-ramp-delay = <10000>;
+ 		enable-active-high;
+ 		gpio = <&pio 4 GPIO_ACTIVE_HIGH>;
+@@ -1073,14 +1075,12 @@
+ 	mipi_disp_avdd_en: mipi-disp-avdd-en-pins {
+ 		pins-en-ppvar-mipi-disp {
+ 			pinmux = <PINMUX_GPIO3__FUNC_B_GPIO3>;
+-			output-low;
+ 		};
+ 	};
+ 
+ 	mipi_disp_avee_en: mipi-disp-avee-en-pins {
+ 		pins-en-ppvar-mipi-disp-150ma {
+ 			pinmux = <PINMUX_GPIO4__FUNC_B_GPIO4>;
+-			output-low;
+ 		};
+ 	};
+ 

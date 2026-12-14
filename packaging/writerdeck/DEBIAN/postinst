@@ -15,6 +15,11 @@ if [ "$1" = configure ]; then
 			usermod -aG "$g" "$WRITER_USER"
 		fi
 	done
+	# no motd / "Last login" text between the splash and the kiosk
+	WRITER_HOME="$(getent passwd "$WRITER_USER" | cut -d: -f6)"
+	if [ -d "$WRITER_HOME" ] && [ ! -e "$WRITER_HOME/.hushlogin" ]; then
+		install -o "$WRITER_USER" -g "$WRITER_USER" -m 644 /dev/null "$WRITER_HOME/.hushlogin"
+	fi
 
 	# neovim as the default editor/vi, unless someone picked one by hand
 	for alt in editor vi; do
@@ -45,12 +50,31 @@ if [ "$1" = configure ]; then
 		systemctl try-reload-or-restart ssh.service >/dev/null 2>&1 || true
 	fi
 
+	# cirideck boot splash. Plymouth runs from the initramfs, so the initrd
+	# needs rebuilding whenever the theme is first selected or its files change.
+	REBUILD_INITRD=
+	[ -z "$2" ] && REBUILD_INITRD=1
+	THEME_DIR=/usr/share/plymouth/themes/cirideck
+	THEME_SUM=/var/lib/writerdeck/plymouth-theme.sum
+	if command -v plymouth-set-default-theme >/dev/null; then
+		if [ "$(plymouth-set-default-theme 2>/dev/null)" != cirideck ]; then
+			plymouth-set-default-theme cirideck
+			REBUILD_INITRD=1
+		fi
+		mkdir -p "${THEME_SUM%/*}"
+		sum="$(cat "$THEME_DIR"/* | md5sum)"
+		if [ "$sum" != "$(cat "$THEME_SUM" 2>/dev/null)" ]; then
+			echo "$sum" > "$THEME_SUM"
+			REBUILD_INITRD=1
+		fi
+	fi
+
 	# The kernel and ciri-support (which adds the touchscreen firmware to the
 	# initramfs) may have been configured before this package's kernel hook
 	# existed, so on first install rebuild the initrd and write grub.cfg.
 	KVER="$(ls /boot/vmlinuz-* 2>/dev/null | sed 's|.*/vmlinuz-||' | sort -V | tail -1)"
 	if [ -n "$KVER" ]; then
-		if [ -z "$2" ] && command -v update-initramfs >/dev/null; then
+		if [ -n "$REBUILD_INITRD" ] && command -v update-initramfs >/dev/null; then
 			update-initramfs -u -k "$KVER" || true
 		fi
 		/etc/kernel/postinst.d/zz-u-root-grub "$KVER" || true

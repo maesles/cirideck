@@ -6,6 +6,7 @@ if [ "$1" = purge ]; then
 		systemctl disable "getty@tty$t.service" >/dev/null 2>&1 || true
 	done
 	systemctl disable serial-getty@ttyS0.service >/dev/null 2>&1 || true
+	rm -rf /var/lib/writerdeck
 fi
 
 exit 0

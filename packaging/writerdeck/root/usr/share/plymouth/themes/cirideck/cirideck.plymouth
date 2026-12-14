@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=cirideck
+Description=cirideck boot logo with a blinking cursor
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/cirideck
+ScriptFile=/usr/share/plymouth/themes/cirideck/cirideck.script

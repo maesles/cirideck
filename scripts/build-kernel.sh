@@ -9,6 +9,8 @@ set -euo pipefail
 #   linux/arch/arm64/boot/dts/mediatek/mt8188-geralt-ciri-sku*.dtb
 
 KERNEL_DIR="${KERNEL_DIR:-$PWD/linux}"
+# cirideck boot logo (scripts/make-logo.py), replacing Tux
+BOOT_LOGO="$(cd "$(dirname "$0")/.." && pwd)/files/logo/boot-logo.ppm"
 CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
 JOBS="${JOBS:-$(nproc)}"
 
@@ -73,7 +75,12 @@ make defconfig
   -e CONFIG_LCD_CLASS_DEVICE \
   -e CONFIG_BACKLIGHT_PWM \
   -e CONFIG_PWM_MTK_DISP \
-  -m CONFIG_HID_HIMAX
+  -m CONFIG_HID_HIMAX \
+  -e CONFIG_LOGO \
+  -d CONFIG_LOGO_LINUX_MONO \
+  -d CONFIG_LOGO_LINUX_VGA16 \
+  -e CONFIG_LOGO_LINUX_CLUT224 \
+  --set-str CONFIG_LOGO_LINUX_CLUT224_FILE "$BOOT_LOGO"
 make olddefconfig
 
 echo ">> building (${JOBS} jobs) ..."

@@ -1,0 +1,29 @@
+# cirideck Plymouth theme: the boot logo with a blinking cursor.
+# Generated from files/logo/cirideck.script.in by scripts/make-logo.py; edit that.
+#
+# logo.png is the boot logo without its cursor, the same box coreboot and the
+# kernel centre on screen, so the splash doesn't jump between stages. The
+# images are pre-rotated for the portrait panel (see PLYMOUTH_ROTATE).
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+logo.image = Image("logo.png");
+logo.x = Window.GetX() + Math.Int((Window.GetWidth() - logo.image.GetWidth()) / 2);
+logo.y = Window.GetY() + Math.Int((Window.GetHeight() - logo.image.GetHeight()) / 2);
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetPosition(logo.x, logo.y, 0);
+
+cursor.sprite = Sprite(Image("cursor.png"));
+cursor.sprite.SetPosition(logo.x + 610, logo.y + 23, 1);
+
+# Plymouth calls this at 50 Hz: ~530 ms on, ~530 ms off, like a terminal cursor.
+frame = 0;
+fun refresh_callback() {
+    frame++;
+    if (Math.Int(frame / 27) % 2 == 0)
+        cursor.sprite.SetOpacity(1);
+    else
+        cursor.sprite.SetOpacity(0);
+}
+Plymouth.SetRefreshFunction(refresh_callback);

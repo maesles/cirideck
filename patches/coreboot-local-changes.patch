@@ -123,6 +123,59 @@ index f87c9dc02c..de60c313bc 100755
  			hash-1 {
  				algo = "crc32";
  			};
+diff --git a/payloads/external/LinuxBoot/targets/linux.mk b/payloads/external/LinuxBoot/targets/linux.mk
+index 4ff04164ee..915ac44049 100644
+--- a/payloads/external/LinuxBoot/targets/linux.mk
++++ b/payloads/external/LinuxBoot/targets/linux.mk
+@@ -13,6 +13,8 @@ KERNEL_MAKE_FLAGS = \
+ 
+ kernel_version = $(CONFIG_LINUXBOOT_KERNEL_VERSION)
+ kernel_dir = build/kernel-$(subst .,_,$(kernel_version))
++# writerdeck repo patches for the payload kernel (see the $(kernel_dir) rule)
++LINUXBOOT_KERNEL_PATCHES ?= $(abspath ../../../../patches/0*-*.patch)
+ kernel_tarball = linux-$(kernel_version).tar
+ kernel_mirror  = https://mirrors.edge.kernel.org/pub/linux/kernel
+ 
+@@ -39,6 +41,13 @@ $(kernel_dir): build/$(kernel_tarball).xz
+ 	echo "    XZ         $(kernel_tarball).xz";
+ 	mkdir $(kernel_dir);
+ 	tar xJf build/$(kernel_tarball).xz --strip 1 -C $(kernel_dir);
++	# writerdeck: re-apply the payload kernel patches (the ciri WiFi/BT dtb
++	# nodes, which the kexec'd system kernel inherits) every time the tree is
++	# re-extracted. GIT_DIR keeps git from resolving paths against coreboot's repo.
++	for p in $(sort $(wildcard $(LINUXBOOT_KERNEL_PATCHES))); do \
++		echo "    PATCH      $$(basename $$p)"; \
++		(cd $(kernel_dir) && GIT_DIR=/nonexistent git apply -p1 $$p) || exit 1; \
++	done
+ 
+ $(kernel_dir)/.config: $(CONFIG_LINUXBOOT_KERNEL_CONFIGFILE) | $(kernel_dir)
+ 	@echo "    CONFIG     Linux $(kernel_version)"
+diff --git a/payloads/external/LinuxBoot/targets/u-root.mk b/payloads/external/LinuxBoot/targets/u-root.mk
+index e59159683c..c7becf1732 100644
+--- a/payloads/external/LinuxBoot/targets/u-root.mk
++++ b/payloads/external/LinuxBoot/targets/u-root.mk
+@@ -24,6 +24,8 @@ uroot_args += $(foreach file,$(CONFIG_LINUXBOOT_UROOT_FILES),-files $(PWD)/$(fil
+ endif
+ 
+ uroot_cmds = $(CONFIG_LINUXBOOT_UROOT_COMMANDS)
++# writerdeck repo patches for u-root (see the $(uroot_build) rule)
++LINUXBOOT_UROOT_PATCHES ?= $(abspath ../../../../patches/u-root-*.patch)
+ 
+ version:
+ ifeq ("$(go_version)","")
+@@ -41,6 +43,12 @@ endif
+ $(uroot_build): | build/
+ 	git clone $(CONFIG_LINUXBOOT_UROOT_REPOSITORY) $(uroot_build)
+ 	git -C $(uroot_build) checkout --quiet $(CONFIG_LINUXBOOT_UROOT_VERSION)
++	# writerdeck: apply the repo's u-root patches (boot menu timeout) to the
++	# fresh checkout.
++	for p in $(sort $(wildcard $(LINUXBOOT_UROOT_PATCHES))); do \
++		echo "    PATCH      $$(basename $$p)"; \
++		git -C $(uroot_build) apply $$p || exit 1; \
++	done
+ 
+ $(uroot_build)/u-root: | $(uroot_build)
+ 	cd $(uroot_build); \
 diff --git a/src/lib/fit_payload.c b/src/lib/fit_payload.c
 index ba1b4f23c1..9f17de706b 100644
 --- a/src/lib/fit_payload.c
@@ -159,3 +212,53 @@ index e6b3ea4323..035c55c98c 100644
  }
  
  void fill_lb_gpios(struct lb_gpios *gpios)
+diff --git a/src/soc/mediatek/mt8188/ddp.c b/src/soc/mediatek/mt8188/ddp.c
+index b5d1227111..02581cf107 100644
+--- a/src/soc/mediatek/mt8188/ddp.c
++++ b/src/soc/mediatek/mt8188/ddp.c
+@@ -158,3 +158,14 @@ void mtk_ddp_mode_set(const struct edid *edid, enum disp_path_sel path,
+ 	rdma_start();
+ 	ovl_layer_config(OVL_INFMT_RGBA8888, bpp, width, height);
+ }
++
++void mtk_ddp_ovlsys_start(uintptr_t fb_addr, const struct edid *edid,
++			  enum disp_path_sel path)
++{
++	/*
++	 * mtk_ddp_mode_set() already enabled OVL0 layer 0 (M4U is bypassed in
++	 * mtk_ddp_init()), so scanning out the splash is just a matter of
++	 * pointing the layer at the framebuffer.
++	 */
++	write32(&disp_ovl[0]->l0_addr, fb_addr);
++}
+diff --git a/src/soc/mediatek/mt8188/include/soc/memlayout.ld b/src/soc/mediatek/mt8188/include/soc/memlayout.ld
+index 01b3f38337..c1efb602ac 100644
+--- a/src/soc/mediatek/mt8188/include/soc/memlayout.ld
++++ b/src/soc/mediatek/mt8188/include/soc/memlayout.ld
+@@ -59,4 +59,11 @@ SECTIONS
+ 	RAMSTAGE(0x40900000, 2M)
+ 
+ 	BL31(0x54600000, 0x60000)
++
++	/*
++	 * Firmware splash framebuffer (BMP_LOGO). Sits in the hole between the
++	 * kernel's adsp_dma_mem (ends 0x61100000) and the DFD dump area
++	 * (0x6A000000); reserved in bootmem so the payload leaves it alone.
++	 */
++	FRAMEBUFFER(0x62000000, 16M)
+ }
+diff --git a/src/soc/mediatek/mt8188/soc.c b/src/soc/mediatek/mt8188/soc.c
+index 665f391ec6..90c40e1fe8 100644
+--- a/src/soc/mediatek/mt8188/soc.c
++++ b/src/soc/mediatek/mt8188/soc.c
+@@ -23,6 +23,10 @@ void bootmem_platform_add_ranges(void)
+ 		bootmem_add_range(DFD_DUMP_ADDRESS, DFD_DUMP_SIZE, BM_MEM_RESERVED);
+ 	if (CONFIG(ARM64_BL31_OPTEE_WITH_SMC))
+ 		bootmem_add_range(OPTEE_ADDRESS, OPTEE_SIZE, BM_MEM_RESERVED);
++	/* Keep the splash on screen: the payload must not reuse its memory. */
++	if (REGION_SIZE(framebuffer))
++		bootmem_add_range((uintptr_t)_framebuffer, REGION_SIZE(framebuffer),
++				  BM_MEM_RESERVED);
+ }
+ 
+ static void soc_read_resources(struct device *dev)

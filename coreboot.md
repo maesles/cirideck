@@ -42,6 +42,81 @@ The LinuxBoot payload itself is built from a Linux kernel + a u-root initramfs
 this into coreboot's build; until those are merged, you may need to build u-root
 separately and point coreboot at the resulting image.
 
+## Boot splash
+
+The cirideck logo (`files/logo/`, rendered by `scripts/make-logo.py`) is shown
+from power-on to the kiosk, the same box centred on black at every stage:
+
+| stage | what draws it |
+|---|---|
+| coreboot | `CONFIG_BMP_LOGO` → `files/logo/boot-logo.bmp`, rotated for the panel (`LEFT_UP`) |
+| LinuxBoot payload | nothing: the payload kernel has **no display driver** (stripped from `defconfig-mediatek`), so coreboot's splash simply stays up. `clk_ignore_unused pd_ignore_unused regulator_ignore_unused` in `CONFIG_LINUX_COMMAND_LINE` stop it switching off the display clocks, power domains and panel rails it doesn't know about, and `patches/0002-…-panel-rails-boot-on.patch` keeps the panel's AVDD/AVEE rails up when the fixed regulators probe (their pinctrl states carried `output-low`, and the rails weren't `regulator-boot-on`); a blip on those rails resets the panel, which then stays black with the backlight lit |
+| system kernel | `CONFIG_LOGO_LINUX_CLUT224_FILE` → `boot-logo.ppm`, with `fbcon=logo-pos:center fbcon=logo-count:1` (no penguins) |
+| initramfs → tty1 | Plymouth theme `cirideck` (writerdeck package): same logo, blinking cursor |
+
+coreboot never wired the firmware splash up on MT8188, so this needs three
+local changes (in `patches/coreboot-local-changes.patch`):
+
+- `soc/mediatek/mt8188/include/soc/memlayout.ld`: a `FRAMEBUFFER(0x62000000, 16M)`
+  region (free in both coreboot's and the kernel's memory maps).
+- `soc/mediatek/mt8188/ddp.c`: `mtk_ddp_ovlsys_start()`, which points OVL0
+  layer 0 at that framebuffer (only MT8196 had one).
+- `soc/mediatek/mt8188/soc.c`: reserve the framebuffer in bootmem, so the FIT
+  loader puts it in the payload's FDT reserve map.
+
+The FIT loader puts that reservation in the payload's FDT reserve map, and
+`kexec_file_load` hands the system kernel the payload's FDT (see "The device
+tree the system kernel gets" below), so the system kernel inherits it and
+leaves the splash alone until its display driver takes over the panel (one
+brief blink there is unavoidable).
+
+The payload kernel must not touch the display hardware at all: besides the
+DRM/panel/backlight drivers, `defconfig-mediatek` drops the IOMMU (its SMI
+larb driver runtime-suspends and powers off VDOSYS0), mmsys and the
+vdosys/vppsys clock drivers.
+
+The coreboot config lives in `patches/coreboot.defconfig` (`make savedefconfig`
+output; copy to `configs/` and `make defconfig KBUILD_DEFCONFIG=...`, or diff it
+against `.config`), and the payload kernel config in `patches/defconfig-mediatek`
+(copy to `payloads/external/LinuxBoot/arm64/`). After changing the payload config
+clear the cached kernel build: `rm -rf payloads/external/LinuxBoot/build/kernel-*`.
+That tree also carries the WiFi/BT dtb patch; `targets/linux.mk` (in the local
+changes) re-applies `patches/0*-*.patch` whenever it re-extracts the kernel.
+
+## The device tree the system kernel gets
+
+On arm64, u-root's `kexec_file_load` **reuses the running payload kernel's FDT**
+(`/sys/firmware/fdt`) and ignores the dtb named in `/boot/grub/grub.cfg`. So the
+Debian kernel boots with the payload's dtb, built from mainline 7.3.6 plus
+`patches/0001-mt8188-geralt-wifi-bt-m2-e-key.patch` (the `ciri-full` WiFi/BT
+M.2 E-key nodes: `wlan_pmu`, `wifi-bt-connector`, …). Without that patch the
+MT7921 is never powered (`PCIe link down, detect.quiet`) and there's no `wlan0`.
+
+Loading the `/boot` dtb with `kexec_load` instead doesn't work: it lacks the
+`/firmware/coreboot` node and the memory map coreboot fills in, so the system
+kernel comes up with no RAM.
+
+## Rebuilding
+
+The payload kernel source, the WiFi dtb patch applied to it and the vendored
+u-root live under `payloads/external/LinuxBoot/build/` (git-ignored).
+`targets/linux.mk` re-applies `patches/0*-*.patch` whenever it re-extracts the
+kernel, so `make clean` is safe. Likewise `targets/u-root.mk` applies
+`patches/u-root-*.patch` to a fresh u-root clone; the one there adds a `-timeout`
+flag to u-root's `boot` (default 2 s instead of a fixed 10 s menu wait). After
+changing a u-root patch, `rm payloads/external/LinuxBoot/build/initramfs_u-root.cpio`
+so the initramfs is rebuilt. After changing the payload's dtb source, force
+the dtb to rebuild with `rm payloads/external/LinuxBoot/build/dtbs/stamp`. If the
+tree has moved since the last build, `rm build/xcompile` (it caches the old
+toolchain path).
+
+Then write this device's RO_VPD into the ROM before flashing (see below):
+
+```sh
+cbfstool backups/stock.rom read -r RO_VPD -f ro-vpd.bin
+cbfstool coreboot/build/coreboot.rom write -r RO_VPD -f ro-vpd.bin
+```
+
 ## Flashing (when the SuzyQable arrives)
 
 1. **Open CCD + disable write-protect** (via the SuzyQable):
@@ -61,7 +136,8 @@ separately and point coreboot at the resulting image.
    `RO_VPD`, unique per device):
    ```sh
    cbfstool stock.rom read -r RO_VPD -f ro-vpd.bin
-   truncate -s 16K ro-vpd.bin            # stock region is 32 KiB, ours 16 KiB
+   # linuxboot.fmd keeps RO_VPD at the stock 32 KiB; with a 16 KiB layout,
+   # `truncate -s 16K ro-vpd.bin` first
    cbfstool coreboot.rom write -r RO_VPD -f ro-vpd.bin
    ```
    Without this, the speakers run ~11 dB low and the accelerometer is miscalibrated.

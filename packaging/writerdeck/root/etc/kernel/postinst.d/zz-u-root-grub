@@ -57,12 +57,17 @@ fi
 DTB="/usr/lib/linux-image-$KVER/mediatek/mt8188-geralt-ciri-$SKU.dtb"
 [ -f "$R$DTB" ] || DTB="/boot/dtb-$KVER/mt8188-geralt-ciri-$SKU.dtb"
 
+# Boot messages go to serial only (no console=tty1), which keeps the panel to
+# the logo and Plymouth. Don't use quiet/loglevel<=4 to hide them instead: fbcon
+# skips its boot logo at CONSOLE_LOGLEVEL_QUIET. With the console on serial,
+# Plymouth would fall back to its text "details" splash unless told to ignore
+# serial consoles.
 mkdir -p "$R/boot/grub"
 cat > "$R/boot/grub/grub.cfg.new" <<EOF
 set default=0
 set timeout=0
 menuentry "Debian" {
-    linux $IMAGE root=LABEL=rootpart rootwait rw console=tty1 console=ttyS0,115200 earlycon net.ifnames=0 ipv6.disable=1 noresume fsck.fix=yes fsck.repair=yes fbcon=rotate:3
+    linux $IMAGE root=LABEL=rootpart rootwait rw console=ttyS0,115200 earlycon net.ifnames=0 ipv6.disable=1 noresume fsck.fix=yes fsck.repair=yes fbcon=rotate:3 fbcon=logo-pos:center fbcon=logo-count:1 vt.global_cursor_default=0 splash plymouth.ignore-serial-consoles
     initrd /boot/initrd.img-$KVER
     devicetree $DTB
 }
