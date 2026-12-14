@@ -63,20 +63,21 @@ Description: latest ciri-full kernel for the Lenovo Duet 11 (ciri)
 Installed-Size: 0
 
 Package: writerdeck
-Version: 0~202612132150+ge59b6d9
+Version: 0~202612141757+g3ece5fb
 Architecture: all
 Maintainer: writerdeck <writerdeck@localhost>
-Depends: writerdeck-archive-keyring, ciri-support, linux-image-ciri, initramfs-tools, cage, foot, wordgrinder, wlr-randr, fonts-dejavu-core, dbus, network-manager, wpasupplicant, iw, firmware-mediatek, openssh-server, systemd-timesyncd, sudo, gdisk, parted, rsync, e2fsprogs, udev
+Depends: writerdeck-archive-keyring, ciri-support, linux-image-ciri, initramfs-tools, cage, foot, wordgrinder, wlr-randr, fonts-dejavu-core, dbus, network-manager, wpasupplicant, iw, firmware-mediatek, openssh-server, systemd-timesyncd, sudo, gdisk, parted, rsync, e2fsprogs, udev, libpam-systemd, passwd, less, dialog, libreadline8t64, neovim, locales
 Priority: optional
 Section: misc
-Filename: pool/main/w/writerdeck/writerdeck_0~202612132150+ge59b6d9_all.deb
-Size: 5828
-SHA256: 149067959f880c8ae48c1fc97bbb46aee8de89abec5a6740dc6e61ac36a801c5
-SHA1: e6d830e68a2a94c41cca2af8546cad982b25cb15
-MD5sum: ca0bc0cffbaab4ab28f0265d7ad765dc
+Filename: pool/main/w/writerdeck/writerdeck_0~202612141757+g3ece5fb_all.deb
+Size: 6404
+SHA256: 57d223dcb2532e73a30225d3a23387274c6f9a0491d051c878dcd58c21fd2f0f
+SHA1: 8dbac1615956e068c51f1b12839b8835bc772f99
+MD5sum: 95f3a2e510bf9213a002f6af0ac3b0ae
 Description: writerdeck distraction-free writing kiosk for the Lenovo Duet 11 (ciri)
  Boots the Duet straight into a fullscreen word processor (WordGrinder in
- foot, under the cage kiosk compositor), with tty1 autologin, getty escape
+ foot, under the cage kiosk compositor), with tty1 autologin as the
+ unprivileged `writer` user (sudo for admin), getty escape
  hatches on tty2-6 and ttyS0, root SSH, and the u-root (LinuxBoot) kernel
  hook that rewrites /boot/grub/grub.cfg whenever a kernel is installed.
  .
@@ -85,16 +86,16 @@ Description: writerdeck distraction-free writing kiosk for the Lenovo Duet 11 (c
 Installed-Size: 32
 
 Package: writerdeck-archive-keyring
-Version: 0~202612132150+ge59b6d9
+Version: 0~202612141757+g3ece5fb
 Architecture: all
 Maintainer: writerdeck <writerdeck@localhost>
 Priority: optional
 Section: misc
-Filename: pool/main/w/writerdeck-archive-keyring/writerdeck-archive-keyring_0~202612132150+ge59b6d9_all.deb
-Size: 1360
-SHA256: 3d8972d13ce37bd046d9ae48b58d55b4720da0d0a56c1ccefeb9fb7396c45c80
-SHA1: 0180495eba2d5b94ab98c2c69ceefec8bcae3b60
-MD5sum: 16963a684a40a2ceebe5079b08ef05c6
+Filename: pool/main/w/writerdeck-archive-keyring/writerdeck-archive-keyring_0~202612141757+g3ece5fb_all.deb
+Size: 1364
+SHA256: 8271d1660ac858d7188ab9fab2a6ce05b305dbda6107b5d486622d558e569e98
+SHA1: 59f96b0cd8d6f7f22bd2de25377401cd1d5aa72a
+MD5sum: a35fe479ed1d5ceba09343fff8cd344f
 Description: apt source and signing key for the writerdeck package repository
  Installs the writerdeck archive signing key and the apt source
  (https://maesles.github.io/cirideck) so the device gets kernel, firmware-support and kiosk
