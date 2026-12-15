@@ -57,6 +57,13 @@ done
 
 export ARCH=arm64
 export CROSS_COMPILE
+# Release string: <version>-g<12-char ciri-full commit>, as CONFIG_LOCALVERSION
+# rather than LOCALVERSION_AUTO, which appends -dirty for the patches applied
+# above and so renames the package. The patches are tracked by this repo's
+# commit (the package version stamp). LOCALVERSION must be set, even empty, or
+# setlocalversion appends "+"; build-kernel-deb.sh exports it too.
+export LOCALVERSION=
+KERNEL_LOCALVERSION="-g$(git rev-parse --short=12 HEAD)"
 
 echo ">> configuring ..."
 # The MT7921 WiFi stack is modular: a built-in driver requests its firmware
@@ -110,7 +117,9 @@ make defconfig
   -d CONFIG_LOGO_LINUX_MONO \
   -d CONFIG_LOGO_LINUX_VGA16 \
   -e CONFIG_LOGO_LINUX_CLUT224 \
-  --set-str CONFIG_LOGO_LINUX_CLUT224_FILE "$BOOT_LOGO"
+  --set-str CONFIG_LOGO_LINUX_CLUT224_FILE "$BOOT_LOGO" \
+  -d CONFIG_LOCALVERSION_AUTO \
+  --set-str CONFIG_LOCALVERSION "$KERNEL_LOCALVERSION"
 make olddefconfig
 
 echo ">> building (${JOBS} jobs) ..."

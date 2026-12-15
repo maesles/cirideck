@@ -36,7 +36,12 @@ KERNEL_DIR="$KERNEL_DIR" "$ROOT/scripts/build-kernel.sh"
 cd "$KERNEL_DIR"
 export ARCH=arm64
 export CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
+# set, even empty: see build-kernel.sh (otherwise the release gets a "+")
+export LOCALVERSION=
 KVER="$(make -s kernelrelease)"
+case "$KVER" in
+  *-dirty|*+) echo "error: kernel release $KVER isn't clean (see build-kernel.sh)" >&2; exit 1 ;;
+esac
 KPKGVER="${KVER}-${BUILD_STAMP}"
 
 # bindeb-pkg writes into the parent dir; clear stale debs for this kver first
