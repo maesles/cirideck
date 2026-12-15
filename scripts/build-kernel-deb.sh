@@ -62,7 +62,10 @@ done
 rm -f ../linux-headers-"${KVER}"_"${KPKGVER}"_arm64.deb ../linux-libc-dev_"${KPKGVER}"_arm64.deb ../linux-image-"${KVER}"-dbg_"${KPKGVER}"_arm64.deb \
       ../linux-upstream_"${KPKGVER}"_arm64.{buildinfo,changes}
 
-# 3. linux-image-ciri metapackage
+# 3. linux-image-ciri metapackage. Its control.in prefixes the version with
+# epoch 1: a release published at 7.3.0-rc4-gb8f841230b16-dirty-<stamp>
+# sorts above every clean version of that kernel, and the epoch keeps the
+# metapackage upgradable past it.
 build_deb "$ROOT/packaging/linux-image-ciri" "$KPKGVER" "$OUT" \
   KVER="$KVER" KPKGVER="$KPKGVER"
 

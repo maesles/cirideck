@@ -1,5 +1,5 @@
 Package: linux-image-ciri
-Version: @VERSION@
+Version: 1:@VERSION@
 Architecture: arm64
 Maintainer: @MAINTAINER@
 Section: kernel
