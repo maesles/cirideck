@@ -14,18 +14,6 @@ wlr-randr --output DSI-1 --transform 90 --scale "${WRITERDECK_SCALE:-2}" 2>/dev/
 
 case "${WRITERDECK_MODE:-wordgrinder}" in
   obsidian)
-    # Obsidian's first-run vault picker is a fixed-size ~830x650 window: cage
-    # can't maximize it, so on the 960x600 (scale 2) output it sits off-center
-    # and cut off. Register a default vault on first run so Obsidian opens
-    # straight into its (resizable, maximized) main window instead.
-    conf="${XDG_CONFIG_HOME:-$HOME/.config}/obsidian"
-    if [ ! -s "$conf/obsidian.json" ]; then
-      vault="${WRITERDECK_VAULT:-$HOME/Notes}"
-      mkdir -p "$vault" "$conf"
-      id="$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
-      printf '{"vaults":{"%s":{"path":"%s","ts":%s000,"open":true}}}\n' \
-        "$id" "$vault" "$(date +%s)" > "$conf/obsidian.json"
-    fi
     exec /usr/local/bin/Obsidian.AppImage --appimage-extract-and-run --no-sandbox
     ;;
   wordgrinder|*)
