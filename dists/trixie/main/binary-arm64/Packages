@@ -45,35 +45,53 @@ Description: Linux kernel, version 7.3.0-rc4-gb8f841230b16
  This package contains the Linux kernel, modules and corresponding other
  files, version: 7.3.0-rc4-gb8f841230b16.
 
-Package: linux-image-ciri
-Version: 7.3.0-rc4-gb8f841230b16-202612142045
+Package: linux-image-7.3.0-rc4-gb8f841230b16-dirty
+Source: linux-upstream
+Version: 7.3.0-rc4-gb8f841230b16-dirty-202612151617
 Architecture: arm64
-Maintainer: writerdeck <writerdeck@localhost>
-Depends: linux-image-7.3.0-rc4-gb8f841230b16 (= 7.3.0-rc4-gb8f841230b16-202612142045)
+Maintainer: june <june@maestation1>
+Installed-Size: 235792
+Homepage: https://www.kernel.org/
 Priority: optional
 Section: kernel
-Filename: pool/main/l/linux-image-ciri/linux-image-ciri_7.3.0-rc4-gb8f841230b16-202612142045_arm64.deb
-Size: 856
-SHA256: 9030c085e679f215d2f2b6e56e87dd3107500940c6098cc59b56f0546d10e809
-SHA1: 5d3972efc7df59ff43a43f99d3b988028abf787f
-MD5sum: 5c9af473c175c4d89fe5d4eff6267a2c
+Filename: pool/main/l/linux-upstream/linux-image-7.3.0-rc4-gb8f841230b16-dirty_7.3.0-rc4-gb8f841230b16-dirty-202612151617_arm64.deb
+Size: 34563032
+SHA256: 25b8186a624fe60c4e721f767a687093aa83b4629561e4a752683513e6a9ce5b
+SHA1: 39906e7bd1cd6010b6409954d8536776f51600d4
+MD5sum: 660f4018b4da453b8039b8b82ac907c9
+Description: Linux kernel, version 7.3.0-rc4-gb8f841230b16-dirty
+ This package contains the Linux kernel, modules and corresponding other
+ files, version: 7.3.0-rc4-gb8f841230b16-dirty.
+
+Package: linux-image-ciri
+Version: 7.3.0-rc4-gb8f841230b16-dirty-202612151617
+Architecture: arm64
+Maintainer: writerdeck <writerdeck@localhost>
+Depends: linux-image-7.3.0-rc4-gb8f841230b16-dirty (= 7.3.0-rc4-gb8f841230b16-dirty-202612151617)
+Priority: optional
+Section: kernel
+Filename: pool/main/l/linux-image-ciri/linux-image-ciri_7.3.0-rc4-gb8f841230b16-dirty-202612151617_arm64.deb
+Size: 864
+SHA256: 7abe20470ddef5294a8a6d23a5ab01eaf419c2ec3486403db3e1962865b97e3b
+SHA1: 787f20db6909b593d66dc409251e8677ba1f31ad
+MD5sum: c297d71516ca2c34ce02a098878eff5c
 Description: latest ciri-full kernel for the Lenovo Duet 11 (ciri)
  Metapackage that always depends on the newest ciri-full kernel image
  (mkopec/linux, branch ciri-full), so `apt upgrade` installs new kernels.
 Installed-Size: 0
 
 Package: writerdeck
-Version: 0~202612142045+g0e42537
+Version: 0~202612151617+g2336f5e
 Architecture: all
 Maintainer: writerdeck <writerdeck@localhost>
 Depends: writerdeck-archive-keyring, ciri-support, linux-image-ciri, initramfs-tools, cage, foot, wordgrinder, wlr-randr, fonts-dejavu-core, dbus, network-manager, wpasupplicant, iw, firmware-mediatek, openssh-server, systemd-timesyncd, sudo, gdisk, parted, rsync, e2fsprogs, udev, libpam-systemd, passwd, less, dialog, libreadline8t64, neovim, locales, plymouth, lz4, seatd, polkitd, iputils-ping, python3, util-linux
 Priority: optional
 Section: misc
-Filename: pool/main/w/writerdeck/writerdeck_0~202612142045+g0e42537_all.deb
-Size: 34508
-SHA256: 5ca15b83cbdd0de61cc45ed82e4a1e37e16baee8ef195c6887dd1c6897e46ed5
-SHA1: 0477b9790aebe82aeac416727295d668149f2b9a
-MD5sum: 4cec254d7acb31f69359612b7f0053f6
+Filename: pool/main/w/writerdeck/writerdeck_0~202612151617+g2336f5e_all.deb
+Size: 35048
+SHA256: 4b3f4a5d77259142b6819091523c133413931904eba172c81f4a5444bc0494a0
+SHA1: 8f9d1ed27d5b8bd0ddcc3ffb5cf337d4b9e18d77
+MD5sum: 4207fe7817e192fea7b270c9749879f4
 Description: writerdeck distraction-free writing kiosk for the Lenovo Duet 11 (ciri)
  Boots the Duet straight into a fullscreen word processor (WordGrinder in
  foot, under the cage kiosk compositor) on tty1 as the unprivileged
@@ -87,16 +105,16 @@ Description: writerdeck distraction-free writing kiosk for the Lenovo Duet 11 (c
 Installed-Size: 108
 
 Package: writerdeck-archive-keyring
-Version: 0~202612142045+g0e42537
+Version: 0~202612151617+g2336f5e
 Architecture: all
 Maintainer: writerdeck <writerdeck@localhost>
 Priority: optional
 Section: misc
-Filename: pool/main/w/writerdeck-archive-keyring/writerdeck-archive-keyring_0~202612142045+g0e42537_all.deb
-Size: 1360
-SHA256: 26b30e6b6717eb569cb600f5c49dac085a63ce12a0881c48e084194f6764b6dd
-SHA1: 6e66a66ed27784a807f33bcbba99dd26f68c1f16
-MD5sum: 479ad7bd97ebaab5c15b4dd996d77969
+Filename: pool/main/w/writerdeck-archive-keyring/writerdeck-archive-keyring_0~202612151617+g2336f5e_all.deb
+Size: 1364
+SHA256: 41daf3799a6ac997bbc5024621c5f6ded6014ab9cc38e760200628e6191f9d2d
+SHA1: b9b5a19a3633802754fe9f1040882b8e63941cf6
+MD5sum: e7a147753f1ae382402b079e92c0a202
 Description: apt source and signing key for the writerdeck package repository
  Installs the writerdeck archive signing key and the apt source
  (https://maesles.github.io/cirideck) so the device gets kernel, firmware-support and kiosk
