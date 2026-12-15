@@ -33,7 +33,10 @@ gitignored `config.local.sh`.
 3. Build container: `scripts/docker.sh` (or `make docker`) builds
    `docker/Dockerfile` (Debian trixie + every build dependency) and opens a
    shell in it with the repo at `/work`. Pass a command to run it instead, e.g.
-   `scripts/docker.sh make packages-nok`. In your own Debian box: `make deps`.
+   `scripts/docker.sh make packages-nok`. It uses docker, or podman when docker
+   isn't installed; rootless podman can't run `make image`/`make flash`, so use
+   `CONTAINER_ENGINE="sudo podman" scripts/docker.sh` for those. In your own
+   Debian box: `make deps`.
 4. `make keygen` — creates the signing key and writes its public half to
    `packaging/writerdeck-archive-keyring/root/usr/share/keyrings/`. Commit that
    file, and back up the secret key (the command prints how).
