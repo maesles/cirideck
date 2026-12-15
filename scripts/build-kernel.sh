@@ -35,6 +35,26 @@ if [ ! -d "$KERNEL_DIR/.git" ]; then
 fi
 
 cd "$KERNEL_DIR"
+
+# The device-tree patches in patches/ were written for the LinuxBoot payload,
+# but u-root boots Debian with this kernel's dtb (u-root-0002), so they belong
+# here too. Most are ciri-full commits already in the tree; apply the rest
+# (0002, panel rails boot-on: without it the panel blanks as the regulators
+# probe). Idempotent: an applied patch reverse-applies and is skipped.
+PATCH_DIR="$(cd "$(dirname "$0")/.." && pwd)/patches"
+for p in "$PATCH_DIR"/0*-*.patch; do
+  if git apply --check -R "$p" 2>/dev/null; then
+    continue
+  elif git apply --check "$p" 2>/dev/null; then
+    echo ">> applying $(basename "$p")"
+    git apply "$p"
+  else
+    # 0001 (WiFi/BT) is a backport of ciri-full's e29e68bc2e14, so it neither
+    # applies nor reverse-applies here.
+    echo ">> skipping $(basename "$p"): doesn't apply (an equivalent change is in the tree?)"
+  fi
+done
+
 export ARCH=arm64
 export CROSS_COMPILE
 

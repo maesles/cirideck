@@ -17,6 +17,11 @@
   compressed archive` right after the kexec, yet the initramfs scripts still run
   and root mounts fine. Need to confirm the touchscreen (himax) firmware — which
   is bundled in that initrd — actually loaded.
+- Likely cause (2026-12-14, unverified on device): u-root appends the grub
+  entry's `devicetree` dtb to the end of the initrd, so the kernel finds a dtb
+  after the cpio archive. `patches/u-root-0002-*` stops that for the
+  `kexec_load` path it switches to, so the warning should go away with the next
+  firmware.
 
 ## Video decode (SCP)
 

@@ -18,12 +18,23 @@ part without it.
 ## Build
 
 ```sh
-./scripts/build-coreboot.sh    # clone + aarch64 cross toolchain + status
-cd coreboot
-make menuconfig
+scripts/docker.sh ./scripts/build-coreboot.sh
 ```
 
-In menuconfig:
+That runs the whole build in the Debian build container (`docker/Dockerfile`):
+it clones coreboot into `coreboot/` (a Docker volume, since the payload's
+kernel tree needs a case-sensitive filesystem), makes a `writerdeck` branch at the
+pinned `CB_BASE`, cherry-picks the still-unmerged LinuxBoot changes 95858/2,
+95859/2 and 95860/4, applies `patches/coreboot-local-changes.patch` (which also
+installs `linuxboot.fmd` and `defconfig-mediatek`), builds the aarch64
+toolchain, runs `make defconfig` from `patches/coreboot.defconfig` and `make`. The
+result goes to `out/coreboot-vpd.rom` (RO_VPD copied from `backups/stock.rom`) or
+`out/coreboot.rom` if there's no stock backup. `REFRESH=1` recreates the branch,
+and `CLEAN_PAYLOAD=1` forces the payload kernel and u-root to rebuild after a
+`patches/0*`/`u-root-*` change. For `make menuconfig` and other hands-on work:
+`scripts/docker.sh` (shell), then `cd coreboot`.
+
+The manual equivalent, for reference. In menuconfig:
 
 - **Mainboard → Mainboard vendor → Google**
 - **Mainboard → Mainboard model → Geralt reference board**
@@ -85,25 +96,57 @@ changes) re-applies `patches/0*-*.patch` whenever it re-extracts the kernel.
 
 ## The device tree the system kernel gets
 
-On arm64, u-root's `kexec_file_load` **reuses the running payload kernel's FDT**
-(`/sys/firmware/fdt`) and ignores the dtb named in `/boot/grub/grub.cfg`. So the
-Debian kernel boots with the payload's dtb, built from mainline 7.3.6 plus
-`patches/0001-mt8188-geralt-wifi-bt-m2-e-key.patch` (the `ciri-full` WiFi/BT
-M.2 E-key nodes: `wlan_pmu`, `wifi-bt-connector`, …). Without that patch the
-MT7921 is never powered (`PCIe link down, detect.quiet`) and there's no `wlan0`.
+**With `patches/u-root-0002-boot-os-devicetree.patch` in the firmware**, u-root
+boots Debian with the **kernel package's own dtb**: the `devicetree` line the
+grub hook (`zz-u-root-grub`) writes,
+`/usr/lib/linux-image-<kver>/mediatek/mt8188-geralt-ciri-<sku>.dtb`. That dtb is
+built from the kernel source, so it lacks what coreboot fills in at boot. u-root
+grafts that on from the running FDT (`/sys/firmware/fdt`): the memory nodes, the
+memory reservation block (CBMEM, the boot-splash framebuffer) and
+`/firmware/coreboot` (the coreboot tables: VPD, `cbmem`). It then boots with
+`kexec_load`, which takes a dtb, unlike `kexec_file_load`. A device-tree fix is
+then a kernel-package update (`apt upgrade`), not a reflash. Without the merge,
+the bare `/boot` dtb gave a kernel with no RAM.
 
-`patches/0003-mt8188-geralt-ciri-touchscreen.patch` (`ciri-full`
-`e92175322e0c`) likewise adds the Himax HX83102J touchscreen on SPI1 (`hid-himax`,
-firmware `himax_i2chid_100x.bin`). The touchscreen shares GPIO 25 (panel enable /
-display reset) with the panel, which this kernel routes through the shared-GPIO
-proxy. `build-kernel.sh` builds `CONFIG_GPIO_SHARED_PROXY` in: as a module it
-only loads from the rootfs, the panel probe defers, the display binds after
-the clk/genpd "unused" cleanup has switched off the display coreboot left on,
-and the system hangs. Anything else `ciri-full` adds to the ciri dts needs a
-payload patch the same way.
-Loading the `/boot` dtb with `kexec_load` instead doesn't work: it lacks the
-`/firmware/coreboot` node and the memory map coreboot fills in, so the system
-kernel comes up with no RAM.
+The system kernel's dtb comes from `ciri-full` plus whichever `patches/0*`
+patches the tree doesn't already have. `build-kernel.sh` applies those, which
+today means only 0002 (panel rails `boot-on`). Without it the panel blanks as the
+regulators probe.
+
+Fallbacks:
+- If the dtb can't be read or merged, u-root logs it and boots that entry the
+  old way.
+- The last grub entry, "Debian (firmware device tree)", has no `devicetree`, so
+  it always boots with the payload's FDT. Pick it from u-root's menu (serial
+  console) if a kernel package's dtb is broken.
+- `boot -os-dtb=false` from the u-root shell turns the merge off.
+
+**Without it** (older firmware), `kexec_file_load` **reuses the running payload
+kernel's FDT** and ignores the grub `devicetree`. The Debian kernel then boots
+with the payload's dtb, built from mainline 7.3.6 plus the `patches/0*`
+payload patches. Every hardware change is then a reflash. The payload patches:
+
+- `0001-mt8188-geralt-wifi-bt-m2-e-key.patch`: the `ciri-full` WiFi/BT M.2
+  E-key nodes (`wlan_pmu`, `wifi-bt-connector`, …). Without them the MT7921 is
+  never powered (`PCIe link down, detect.quiet`) and there's no `wlan0`.
+- `0002-…-panel-rails-boot-on.patch`: keeps the splash panel's rails up (see
+  "Boot splash").
+- `0003-mt8188-geralt-ciri-touchscreen.patch` (`ciri-full` `e92175322e0c`): the
+  Himax HX83102J touchscreen on SPI1 (`hid-himax`, firmware
+  `himax_i2chid_100x.bin`). It shares GPIO 25 (panel enable / display reset)
+  with the panel, which this kernel routes through the shared-GPIO proxy.
+  `build-kernel.sh` builds `CONFIG_GPIO_SHARED_PROXY` in. As a module it only
+  loads from the rootfs, the panel probe defers, the display binds after the
+  clk/genpd "unused" cleanup has switched off the display coreboot left on, and
+  the system hangs.
+- `0004-mt8188-geralt-detachable-base-touchpad.patch` (`ciri-full`
+  `c2bad414c6bb`): the keyboard cover's touchpad, a HID-over-I2C device the EC
+  exposes at 0x56 on I2C4 (Google 18d1:50ff, interrupt GPIO 148; `i2c-hid-of` +
+  `hid-multitouch`). Without it there is no pointer device, so cage shows no
+  cursor. The keys come through `cros-ec-keyb` and work either way.
+
+The payload still needs its own dtb to boot (eMMC, EC, the splash rails), so
+keep 0002 and anything the payload itself depends on here.
 
 ## Rebuilding
 
@@ -140,6 +183,25 @@ Then write this device's RO_VPD into the ROM before flashing (see below):
 cbfstool backups/stock.rom read -r RO_VPD -f ro-vpd.bin
 cbfstool coreboot/build/coreboot.rom write -r RO_VPD -f ro-vpd.bin
 ```
+
+## Updating the firmware over SSH
+
+Once a deck runs coreboot with write protection off (the first flash below), it
+can update its own firmware from Debian. The AP flash is `/dev/mtd0`
+(`mtk-spi-nor`, a Winbond W25Q64JW), and `flashrom -p linux_mtd` writes it:
+
+```sh
+scripts/flash-over-ssh.sh writer@<deck>          # flashes out/coreboot-vpd.rom
+```
+
+The script reads the whole chip into `backups/flash-<stamp>.rom` first (twice,
+and the reads must match), checks that write protection is off and that the image has
+the chip's flash map, then writes only `BOOTBLOCK` and `COREBOOT`. `RO_VPD`,
+`RW_VPD` and `RW_MRC_CACHE` stay as they are, and flashrom verifies the write. Any
+such backup also works as the RO_VPD source for a build:
+`VPD_ROM=/work/backups/flash-<stamp>.rom scripts/docker.sh ./scripts/build-coreboot.sh`.
+If the new firmware doesn't boot, recover with the SuzyQable:
+`flashrom -p raiden_debug_spi:target=AP -w backups/flash-<stamp>.rom`.
 
 ## Flashing (when the SuzyQable arrives)
 

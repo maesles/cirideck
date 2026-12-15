@@ -1,0 +1,462 @@
+From 63fd4a19d37a8f74ef80935599912e73da08d465 Mon Sep 17 00:00:00 2001
+From: writerdeck <writerdeck@localhost>
+Date: Tue, 15 Dec 2026 02:57:35 +0000
+Subject: [PATCH] cmds/boot: boot with the OS's devicetree, merged with the
+ firmware's
+
+On arm64, kexec_file_load can't take a dtb: the kexec'd kernel reuses the
+running kernel's FDT, the one the firmware built for the LinuxBoot
+payload. Hardware description then has to ship in firmware, and fixing a
+device tree means reflashing.
+
+When a boot entry names a devicetree (grub "devicetree"), load that dtb
+instead and graft onto it what the firmware fills in at boot, from
+/sys/firmware/fdt: the memory nodes, the memory reservation block, and
+/firmware/coreboot (the coreboot tables: VPD, cbmem). Then boot it with
+kexec_load, which takes the dtb. If the dtb can't be read or merged, the
+entry boots as before. -os-dtb=false turns this off.
+
+pkg/boot: kexec_load hands the kernel the dtb directly, so don't also
+append it to the initrd there (the kernel then reports "invalid magic"
+for the trailing bytes when it unpacks the initramfs).
+---
+ cmds/boot/boot/boot_linux.go     |  10 ++
+ cmds/boot/boot/dtb_linux.go      | 168 ++++++++++++++++++++++++++
+ cmds/boot/boot/dtb_linux_test.go | 201 +++++++++++++++++++++++++++++++
+ pkg/boot/linux.go                |   5 +-
+ 4 files changed, 382 insertions(+), 2 deletions(-)
+ create mode 100644 cmds/boot/boot/dtb_linux.go
+ create mode 100644 cmds/boot/boot/dtb_linux_test.go
+
+diff --git a/cmds/boot/boot/boot_linux.go b/cmds/boot/boot/boot_linux.go
+index dfd644d45..9a8048a77 100644
+--- a/cmds/boot/boot/boot_linux.go
++++ b/cmds/boot/boot/boot_linux.go
+@@ -43,6 +43,7 @@ import (
+ 	"github.com/u-root/u-root/pkg/boot/localboot"
+ 	"github.com/u-root/u-root/pkg/boot/menu"
+ 	"github.com/u-root/u-root/pkg/cmdline"
++	"github.com/u-root/u-root/pkg/dt"
+ 	"github.com/u-root/u-root/pkg/mount"
+ 	"github.com/u-root/u-root/pkg/mount/block"
+ 	"github.com/u-root/u-root/pkg/ulog"
+@@ -58,6 +59,7 @@ var (
+ 	appendCmdline     = flag.String("append", "", "Additional kernel params")
+ 	blockList         = flag.String("block", "", "comma separated list of pci vendor and device ids to ignore (format vendor:device). E.g. 0x8086:0x1234,0x8086:0xabcd")
+ 	menuTimeout       = flag.Duration("timeout", 1*time.Second, "how long the boot menu waits for input before booting the default entry")
++	osDTB             = flag.Bool("os-dtb", true, "boot entries that name a devicetree with that dtb (kexec_load), merged with the memory map, reservations and /firmware/coreboot of the running device tree")
+ 	waitDevices       = flag.Duration("wait", 10*time.Second, "how long to keep rescanning block devices until a bootable OS image shows up")
+ )
+ 
+@@ -120,6 +122,14 @@ func main() {
+ 	// Make changes to the kernel command line based on our cmdline.
+ 	boot.ApplyLinuxModifiers(images, cmdlineModifier)
+ 
++	if *osDTB {
++		if running, err := dt.ReadFile("/sys/firmware/fdt"); err != nil {
++			log.Printf("reading the running device tree: %v; booting with the firmware's", err)
++		} else {
++			useOSDeviceTrees(images, running)
++		}
++	}
++
+ 	menuEntries := menu.OSImages(*verbose, images...)
+ 	menuEntries = append(menuEntries, menu.Reboot{})
+ 	menuEntries = append(menuEntries, menu.StartShell{})
+diff --git a/cmds/boot/boot/dtb_linux.go b/cmds/boot/boot/dtb_linux.go
+new file mode 100644
+index 000000000..762fcaa5c
+--- /dev/null
++++ b/cmds/boot/boot/dtb_linux.go
+@@ -0,0 +1,168 @@
++// Copyright 2026 the u-root Authors. All rights reserved
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++package main
++
++import (
++	"bytes"
++	"errors"
++	"fmt"
++	"io"
++	"log"
++	"math"
++
++	"github.com/u-root/u-root/pkg/boot"
++	"github.com/u-root/u-root/pkg/dt"
++)
++
++// The parts of the device tree that the firmware fills in at boot time and an
++// OS-supplied dtb (built from the kernel source) cannot know about:
++//
++//   - the memory nodes, with the RAM the firmware actually found;
++//   - the memory reservation block (firmware tables, a boot framebuffer, ...);
++//   - /firmware/coreboot, through which Linux finds the coreboot tables
++//     (and with them VPD, cbmem, the memconsole).
++//
++// grafting these from the running kernel's FDT onto the OS dtb lets the OS
++// ship its own hardware description while booting on what the firmware set up.
++
++var errCellsMismatch = errors.New("root #address-cells/#size-cells differ")
++
++// useOSDeviceTrees switches every Linux image that names a devicetree (grub
++// "devicetree") to kexec_load with that dtb, merged with the firmware-provided
++// parts of the running FDT. Images whose dtb can't be merged keep the old
++// behaviour (kexec_file_load, which reuses the running FDT).
++func useOSDeviceTrees(images []boot.OSImage, running *dt.FDT) {
++	for _, img := range images {
++		li, ok := img.(*boot.LinuxImage)
++		if !ok || li.DTB == nil {
++			continue
++		}
++		osdt, err := dt.ReadFDT(io.NewSectionReader(li.DTB, 0, math.MaxInt64))
++		if err != nil {
++			log.Printf("%s: reading its devicetree: %v; using the firmware's", li.Name, err)
++			continue
++		}
++		if err := mergeFirmwareFDT(osdt, running); err != nil {
++			log.Printf("%s: merging its devicetree: %v; using the firmware's", li.Name, err)
++			continue
++		}
++		var buf bytes.Buffer
++		if _, err := osdt.Write(&buf); err != nil {
++			log.Printf("%s: writing its devicetree: %v; using the firmware's", li.Name, err)
++			continue
++		}
++		li.DTB = bytes.NewReader(buf.Bytes())
++		li.LoadSyscall = true
++	}
++}
++
++// mergeFirmwareFDT copies the firmware-provided parts of fw into dst, the OS dtb.
++func mergeFirmwareFDT(dst, fw *dt.FDT) error {
++	if dst.RootNode == nil || fw.RootNode == nil {
++		return errors.New("empty device tree")
++	}
++	for _, c := range []string{"#address-cells", "#size-cells"} {
++		a, _ := dst.RootNode.LookProperty(c)
++		b, _ := fw.RootNode.LookProperty(c)
++		if (a == nil) != (b == nil) || (a != nil && !bytes.Equal(a.Value, b.Value)) {
++			return fmt.Errorf("%w (%s)", errCellsMismatch, c)
++		}
++	}
++
++	// Memory: the firmware's nodes replace dst's.
++	var mem []*dt.Node
++	for _, c := range fw.RootNode.Children {
++		if isMemoryNode(c) {
++			mem = append(mem, c)
++		}
++	}
++	if len(mem) == 0 {
++		return errors.New("the running device tree has no memory node")
++	}
++	kept := dst.RootNode.Children[:0]
++	for _, c := range dst.RootNode.Children {
++		if !isMemoryNode(c) {
++			kept = append(kept, c)
++		}
++	}
++	dst.RootNode.Children = append(kept, mem...)
++
++	// Memory reservation block: the firmware's entries, plus any of the OS dtb's
++	// own. Not the running kernel's initrd, if a loader reserved it (a kexec'd
++	// kernel's FDT has that): the next kernel gets its own.
++	initrd := runningInitrd(fw)
++	var rsv []dt.ReserveEntry
++	for _, r := range fw.ReserveEntries {
++		if initrd != nil && r == *initrd {
++			continue
++		}
++		rsv = append(rsv, r)
++	}
++	dst.ReserveEntries = append(rsv, dst.ReserveEntries...)
++
++	// /firmware/coreboot, with the cell sizes and ranges its parent needs.
++	if fwFirmware, ok := fw.RootNode.LookupChildByName("firmware"); ok {
++		if cb, ok := fwFirmware.LookupChildByName("coreboot"); ok {
++			dstFirmware, ok := dst.RootNode.LookupChildByName("firmware")
++			if !ok {
++				dstFirmware = dt.NewNode("firmware")
++				dst.RootNode.Children = append(dst.RootNode.Children, dstFirmware)
++			}
++			for _, name := range []string{"#address-cells", "#size-cells", "ranges"} {
++				if p, ok := fwFirmware.LookProperty(name); ok {
++					dstFirmware.Update(*p)
++				}
++			}
++			if i, ok := dstFirmware.FindFirstMatchingChildIndex(func(n *dt.Node) bool { return n.Name == cb.Name }); ok {
++				dstFirmware.Children[i] = cb
++			} else {
++				dstFirmware.Children = append(dstFirmware.Children, cb)
++			}
++		}
++	}
++
++	// kexec_load needs a /chosen to put the command line and initrd in.
++	if _, ok := dst.RootNode.LookupChildByName("chosen"); !ok {
++		dst.RootNode.Children = append(dst.RootNode.Children, dt.NewNode("chosen"))
++	}
++	return nil
++}
++
++// runningInitrd returns the initrd range /chosen names, or nil.
++func runningInitrd(f *dt.FDT) *dt.ReserveEntry {
++	chosen, ok := f.RootNode.LookupChildByName("chosen")
++	if !ok {
++		return nil
++	}
++	var v [2]uint64
++	for i, name := range []string{"linux,initrd-start", "linux,initrd-end"} {
++		p, ok := chosen.LookProperty(name)
++		if !ok {
++			return nil
++		}
++		switch len(p.Value) {
++		case 4:
++			u, _ := p.AsU32()
++			v[i] = uint64(u)
++		case 8:
++			v[i], _ = p.AsU64()
++		default:
++			return nil
++		}
++	}
++	if v[1] <= v[0] {
++		return nil
++	}
++	return &dt.ReserveEntry{Address: v[0], Size: v[1] - v[0]}
++}
++
++func isMemoryNode(n *dt.Node) bool {
++	p, ok := n.LookProperty("device_type")
++	if !ok {
++		return false
++	}
++	s, err := p.AsString()
++	return err == nil && s == "memory"
++}
+diff --git a/cmds/boot/boot/dtb_linux_test.go b/cmds/boot/boot/dtb_linux_test.go
+new file mode 100644
+index 000000000..b673ac9a1
+--- /dev/null
++++ b/cmds/boot/boot/dtb_linux_test.go
+@@ -0,0 +1,201 @@
++// Copyright 2026 the u-root Authors. All rights reserved
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++package main
++
++import (
++	"bytes"
++	"errors"
++	"io"
++	"testing"
++
++	"github.com/u-root/u-root/pkg/boot"
++	"github.com/u-root/u-root/pkg/dt"
++)
++
++func memNode(name string, start, size uint64) *dt.Node {
++	return dt.NewNode(name, dt.WithProperty(
++		dt.PropertyString("device_type", "memory"),
++		dt.PropertyRegion("reg", start, size),
++	))
++}
++
++func cells(a, s uint32) []dt.Property {
++	return []dt.Property{dt.PropertyU32("#address-cells", a), dt.PropertyU32("#size-cells", s)}
++}
++
++// firmwareFDT is what coreboot hands the payload kernel.
++func firmwareFDT() *dt.FDT {
++	return &dt.FDT{
++		ReserveEntries: []dt.ReserveEntry{{Address: 0x62000000, Size: 0x1000000}, {Address: 0xfffd0000, Size: 0x30000}},
++		RootNode: dt.NewNode("", dt.WithProperty(cells(2, 2)...), dt.WithChildren(
++			dt.NewNode("chosen", dt.WithProperty(dt.PropertyString("bootargs", "console=ttyS0"))),
++			memNode("memory", 0x40000000, 0xff000000),
++			dt.NewNode("firmware", dt.WithProperty(append(cells(2, 2), dt.Property{Name: "ranges"})...), dt.WithChildren(
++				dt.NewNode("coreboot", dt.WithProperty(
++					dt.PropertyString("compatible", "coreboot"),
++					dt.PropertyRegion("reg", 0xfffd0000, 0x30000),
++				)),
++			)),
++			dt.NewNode("touchscreen@0"),
++		)),
++	}
++}
++
++// osFDT is a dtb built from the kernel source: placeholder memory, no
++// coreboot node, no reservations, but hardware the firmware's tree lacks.
++func osFDT() *dt.FDT {
++	return &dt.FDT{
++		RootNode: dt.NewNode("", dt.WithProperty(cells(2, 2)...), dt.WithChildren(
++			dt.NewNode("chosen", dt.WithProperty(dt.PropertyString("stdout-path", "serial0:115200n8"))),
++			memNode("memory@40000000", 0x40000000, 0x80000000),
++			dt.NewNode("firmware", dt.WithChildren(dt.NewNode("optee"))),
++			dt.NewNode("touchscreen@0"),
++			dt.NewNode("touchpad@56"),
++		)),
++	}
++}
++
++func TestMergeFirmwareFDT(t *testing.T) {
++	dst, fw := osFDT(), firmwareFDT()
++	if err := mergeFirmwareFDT(dst, fw); err != nil {
++		t.Fatalf("mergeFirmwareFDT: %v", err)
++	}
++
++	var mems []string
++	for _, c := range dst.RootNode.Children {
++		if isMemoryNode(c) {
++			mems = append(mems, c.Name)
++			r, err := c.Properties[1].AsRegion()
++			if err != nil || r.Start != 0x40000000 || r.Size != 0xff000000 {
++				t.Errorf("memory reg = %+v, %v; want the firmware's 0x40000000+0xff000000", r, err)
++			}
++		}
++	}
++	if len(mems) != 1 || mems[0] != "memory" {
++		t.Errorf("memory nodes = %v, want only the firmware's [memory]", mems)
++	}
++
++	if len(dst.ReserveEntries) != 2 || dst.ReserveEntries[0].Address != 0x62000000 {
++		t.Errorf("ReserveEntries = %+v, want the firmware's", dst.ReserveEntries)
++	}
++
++	if _, ok := dst.RootNode.LookupChildByName("touchpad@56"); !ok {
++		t.Error("lost the OS dtb's touchpad@56")
++	}
++	fwn, _ := dst.RootNode.LookupChildByName("firmware")
++	if _, ok := fwn.LookupChildByName("coreboot"); !ok {
++		t.Error("no /firmware/coreboot")
++	}
++	if _, ok := fwn.LookupChildByName("optee"); !ok {
++		t.Error("lost the OS dtb's /firmware/optee")
++	}
++	if _, ok := fwn.LookProperty("#address-cells"); !ok {
++		t.Error("/firmware has no #address-cells")
++	}
++	chosen, _ := dst.RootNode.LookupChildByName("chosen")
++	if _, ok := chosen.LookProperty("bootargs"); ok {
++		t.Error("/chosen took the firmware's bootargs")
++	}
++	if _, ok := chosen.LookProperty("stdout-path"); !ok {
++		t.Error("lost the OS dtb's /chosen stdout-path")
++	}
++}
++
++func TestMergeFirmwareFDTDropsRunningInitrd(t *testing.T) {
++	fw := firmwareFDT()
++	chosen, _ := fw.RootNode.LookupChildByName("chosen")
++	chosen.Properties = append(chosen.Properties,
++		dt.PropertyU64("linux,initrd-start", 0xfed20000),
++		dt.PropertyU64("linux,initrd-end", 0xffbeabd2))
++	fw.ReserveEntries = append(fw.ReserveEntries, dt.ReserveEntry{Address: 0xfed20000, Size: 0xecabd2})
++
++	dst := osFDT()
++	if err := mergeFirmwareFDT(dst, fw); err != nil {
++		t.Fatalf("mergeFirmwareFDT: %v", err)
++	}
++	for _, r := range dst.ReserveEntries {
++		if r.Address == 0xfed20000 {
++			t.Errorf("kept the running initrd's reservation %+v", r)
++		}
++	}
++	if len(dst.ReserveEntries) != 2 {
++		t.Errorf("ReserveEntries = %+v, want the firmware's other 2", dst.ReserveEntries)
++	}
++}
++
++func TestMergeFirmwareFDTAddsFirmwareAndChosen(t *testing.T) {
++	dst := &dt.FDT{RootNode: dt.NewNode("", dt.WithProperty(cells(2, 2)...))}
++	if err := mergeFirmwareFDT(dst, firmwareFDT()); err != nil {
++		t.Fatalf("mergeFirmwareFDT: %v", err)
++	}
++	if _, ok := dst.RootNode.LookupChildByName("chosen"); !ok {
++		t.Error("no /chosen")
++	}
++	if !hasCoreboot(dst) {
++		t.Error("no /firmware/coreboot")
++	}
++}
++
++func TestMergeFirmwareFDTErrors(t *testing.T) {
++	dst := osFDT()
++	dst.RootNode.Properties = cells(1, 1)
++	if err := mergeFirmwareFDT(dst, firmwareFDT()); !errors.Is(err, errCellsMismatch) {
++		t.Errorf("cells mismatch: err = %v, want %v", err, errCellsMismatch)
++	}
++
++	fw := firmwareFDT()
++	fw.RootNode.Children = fw.RootNode.Children[:1]
++	if err := mergeFirmwareFDT(osFDT(), fw); err == nil {
++		t.Error("no firmware memory node: err = nil")
++	}
++}
++
++func hasCoreboot(f *dt.FDT) bool {
++	fw, ok := f.RootNode.LookupChildByName("firmware")
++	if !ok {
++		return false
++	}
++	_, ok = fw.LookupChildByName("coreboot")
++	return ok
++}
++
++func fdtBytes(t *testing.T, f *dt.FDT) []byte {
++	t.Helper()
++	// a dtb read from a file carries these; a hand-built FDT doesn't
++	f.Header = dt.Header{Magic: 0xd00dfeed, Version: 17, LastCompVersion: 16}
++	var b bytes.Buffer
++	if _, err := f.Write(&b); err != nil {
++		t.Fatal(err)
++	}
++	return b.Bytes()
++}
++
++func TestUseOSDeviceTrees(t *testing.T) {
++	withDTB := &boot.LinuxImage{Name: "debian", DTB: bytes.NewReader(fdtBytes(t, osFDT()))}
++	bad := &boot.LinuxImage{Name: "bad", DTB: bytes.NewReader([]byte("not a dtb"))}
++	noDTB := &boot.LinuxImage{Name: "nodtb"}
++
++	useOSDeviceTrees([]boot.OSImage{withDTB, bad, noDTB}, firmwareFDT())
++
++	if !withDTB.LoadSyscall {
++		t.Error("image with a dtb: LoadSyscall = false, want true")
++	}
++	got, err := dt.ReadFDT(io.NewSectionReader(withDTB.DTB, 0, 1<<20))
++	if err != nil {
++		t.Fatalf("reading the merged dtb back: %v", err)
++	}
++	if !hasCoreboot(got) {
++		t.Error("merged dtb has no /firmware/coreboot")
++	}
++	if _, ok := got.NodeByName("touchpad@56"); !ok {
++		t.Error("merged dtb lost touchpad@56")
++	}
++	if len(got.ReserveEntries) != 2 {
++		t.Errorf("merged dtb ReserveEntries = %+v, want 2", got.ReserveEntries)
++	}
++	if bad.LoadSyscall || noDTB.LoadSyscall {
++		t.Error("images without a usable dtb switched to kexec_load")
++	}
++}
+diff --git a/pkg/boot/linux.go b/pkg/boot/linux.go
+index 92823b36d..673644705 100644
+--- a/pkg/boot/linux.go
++++ b/pkg/boot/linux.go
+@@ -217,8 +217,9 @@ func (li *LinuxImage) loadImage(loadOpts *loadOptions) (*os.File, *os.File, erro
+ 		return nil, nil, err
+ 	}
+ 
+-	// Append device-tree file to the end of initrd.
+-	if li.DTB != nil {
++	// Append device-tree file to the end of initrd. kexec_load hands the
++	// kernel the dtb itself.
++	if li.DTB != nil && !li.LoadSyscall {
+ 		if li.Initrd != nil {
+ 			li.Initrd = CatInitrds(li.Initrd, li.DTB)
+ 		} else {

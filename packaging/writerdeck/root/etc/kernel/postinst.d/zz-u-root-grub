@@ -10,6 +10,12 @@
 # the eMMC. arm64 kernel .debs ship /boot/vmlinuz-<kver> as Image.gz, which
 # kexec_file_load can't take, so we keep a decompressed /boot/Image-<kver>.
 #
+# An entry's "devicetree" makes u-root (patches/u-root-0002) boot it with this
+# kernel's dtb, merged with what coreboot fills in (memory, reservations,
+# /firmware/coreboot), so device-tree fixes ship with the kernel package. The
+# last entry has none: it boots with the firmware's (payload's) device tree,
+# the fallback if a kernel package's dtb is broken (pick it over serial).
+#
 # Env (used by writerdeck-install-emmc):
 #   UROOT_ROOT  operate on a root mounted elsewhere (default: /)
 #   CIRI_SKU    skip SKU detection (sku0, sku1, ...)
@@ -56,6 +62,10 @@ fi
 # dtb: Debian layout first, custom layout as a fallback.
 DTB="/usr/lib/linux-image-$KVER/mediatek/mt8188-geralt-ciri-$SKU.dtb"
 [ -f "$R$DTB" ] || DTB="/boot/dtb-$KVER/mt8188-geralt-ciri-$SKU.dtb"
+# u-root can't parse an entry whose devicetree is missing: leave the line out
+# (that entry then boots with the firmware's device tree).
+DTLINE=
+[ -f "$R$DTB" ] && DTLINE="devicetree $DTB"
 
 # Boot messages go to serial only (no console=tty1), which keeps the panel to
 # the logo and Plymouth. Don't use quiet/loglevel<=4 to hide them instead: fbcon
@@ -89,17 +99,23 @@ mkdir -p "$R/boot/grub"
 menuentry "Debian" {
     linux $IMAGE root=LABEL=rootpart rootwait rw $COMMON
     initrd /boot/initrd.img-$KVER
-    devicetree $DTB
+    $DTLINE
 }
 EOF
   if [ -n "$PARTUUID" ]; then
     cat <<EOF
 menuentry "Debian (no initramfs)" {
     linux $IMAGE root=PARTUUID=$PARTUUID rootfstype=ext4 rootwait ro $COMMON
-    devicetree $DTB
+    $DTLINE
 }
 EOF
   fi
+  cat <<EOF
+menuentry "Debian (firmware device tree)" {
+    linux $IMAGE root=LABEL=rootpart rootwait rw $COMMON
+    initrd /boot/initrd.img-$KVER
+}
+EOF
 } > "$R/boot/grub/grub.cfg.new"
 mv "$R/boot/grub/grub.cfg.new" "$R/boot/grub/grub.cfg"
 
