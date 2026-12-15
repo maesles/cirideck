@@ -5,26 +5,26 @@ Origin: writerdeck
 Label: writerdeck
 Suite: trixie
 Codename: trixie
-Date: Tue, 15 Dec 2026 16:18:18 UTC
+Date: Tue, 15 Dec 2026 17:54:19 UTC
 Architectures: arm64
 Components: main
 Description: writerdeck packages for the Lenovo Duet 11 (ciri)
 MD5Sum:
- 20b36653d9a9f661a576add9fa669d79 5803 main/binary-arm64/Packages
- f539514e5584e4f9798874105be31300 2422 main/binary-arm64/Packages.gz
+ 9f26f5295cc54cb1eb2dba1b8075b005 5014 main/binary-arm64/Packages
+ c3566a04bb61103eba6fd9e399e2949a 2275 main/binary-arm64/Packages.gz
  4548ea5cdf1b038a1e0f57eb39ef155b 152 main/binary-arm64/Release
 SHA1:
- 99e1ca7b3f7fe4fce9517c17b0cab0590668e858 5803 main/binary-arm64/Packages
- ba0c440cb56a68c5479d6b42efacf8e3145c8cd5 2422 main/binary-arm64/Packages.gz
+ e922f0a3e8f08315df1a722a068c9056f49382a4 5014 main/binary-arm64/Packages
+ 9636631f943bdcbb9f39976fb64463eaeefb66be 2275 main/binary-arm64/Packages.gz
  77ea521c3ec14dbf01cd4dfc9e55ffe8f01077e5 152 main/binary-arm64/Release
 SHA256:
- 8f9d46329d493a6a9bf1c46eb1fab5efd52c84b91ee32a3c41c9cd4d8d75de05 5803 main/binary-arm64/Packages
- 005acc335bd110edb9020144ccba57b57b6685a4d11877e46a41a05087c11f8e 2422 main/binary-arm64/Packages.gz
+ 5a7bd375da0b25ae05d5457fed810839bdfae6c28a9040a77b436a905d8265e9 5014 main/binary-arm64/Packages
+ 7120893932fa0781dd80909993bd8ef5c9900dee2ba7fb36419421f0322cbc71 2275 main/binary-arm64/Packages.gz
  51578f66e577ee783325662d988b59adbd8393e7a2ad709b7db6014e3023f017 152 main/binary-arm64/Release
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQSxrgnRECcPHN7In2KJZND+IAtS0AUCayFoSgAKCRCJZND+IAtS
-0M5YAP0VfLeN7pll/9xnX+s8YWH9TME20An+2MZMvruVDztHywEA4LeDd+OT2DGr
-qAtDaKTc3t+pAtciVFwu2LaKntgregw=
-=Wdex
+iHUEARYKAB0WIQSxrgnRECcPHN7In2KJZND+IAtS0AUCayF+ywAKCRCJZND+IAtS
+0NLEAQDl5dKSUXUO74zDpqOfCBA0ssZKd3XA9U4AQ/anBYmTugD/X3PdQaEA2eLG
+QWpeQ4Zj9acb6N3VK8LW5ClM9MH35QE=
+=xXQ3
 -----END PGP SIGNATURE-----
