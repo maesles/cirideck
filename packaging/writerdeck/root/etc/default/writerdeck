@@ -1,4 +1,5 @@
 # writerdeck defaults — edit to taste.
 WRITERDECK_MODE=wordgrinder     # wordgrinder | obsidian
-WRITERDECK_SCALE=2              # panel scale: 1, 1.5, or 2
+# WRITERDECK_VAULT=/home/writer/Notes   # obsidian: vault opened on first run
+WRITERDECK_SCALE=2             # panel scale: 1, 1.5, or 2
 WRITERDECK_LOCK_SUSPEND=300     # seconds locked (button/cover) before suspending; 0 = never
