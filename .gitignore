@@ -9,3 +9,8 @@ cache/
 out/
 apt-repo/
 config.local.sh
+
+# build trees (Docker volumes via scripts/docker.sh)
+coreboot/
+linux/
+ciri-mainline/

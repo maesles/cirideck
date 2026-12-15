@@ -9,11 +9,12 @@
 #   make image          build ciri-debian.img from the local repo (sudo; run `make packages repo` first)
 #   make flash          write ciri-debian.img to a USB/SD card (sudo)
 #   make deps           install the Debian build dependencies (sudo, Debian container)
+#   make docker         shell in the Docker build container (scripts/docker.sh)
 
 SHELL := /bin/bash
 SUDO  ?= sudo
 
-.PHONY: keygen packages packages-nok repo publish release image flash deps clean
+.PHONY: keygen packages packages-nok repo publish release image flash deps docker clean
 
 keygen:
 	./scripts/keygen.sh
@@ -46,6 +47,9 @@ deps:
 	  gcc-aarch64-linux-gnu dpkg-dev debhelper fakeroot \
 	  reprepro gnupg git debootstrap qemu-user-static \
 	  vboot-kernel-utils cgpt u-boot-tools xz-utils gdisk e2fsprogs jq curl
+
+docker:
+	./scripts/docker.sh
 
 clean:
 	rm -rf out

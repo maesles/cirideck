@@ -14,6 +14,10 @@ CONFIG_LINUXBOOT_KERNEL_VERSION="7.3.6"
 CONFIG_LINUXBOOT_KERNEL_CONFIGFILE="arm64/defconfig-mediatek"
 CONFIG_LINUXBOOT_KERNEL_DTBS="mediatek/mt8188-geralt-ciri-sku0.dtb"
 CONFIG_LINUXBOOT_BUILD_INITRAMFS=y
+CONFIG_LINUXBOOT_UROOT_CUSTOM=y
+# u-root main as of 2026-11-17, before ab3b56d25f (CrabEFI) changed
+# cmds/boot/boot/boot_linux.go, which patches/u-root-0001-*.patch modifies.
+CONFIG_LINUXBOOT_UROOT_CHECKOUT="bf02d7ddcedcb9d20f1970ecd564bbacf55b8a59"
 CONFIG_LINUXBOOT_INITRAMFS_COMPRESSION_ZSTD=y
 CONFIG_BMP_LOGO=y
 CONFIG_BMP_LOGO_FILE_NAME="../files/logo/boot-logo.bmp"
